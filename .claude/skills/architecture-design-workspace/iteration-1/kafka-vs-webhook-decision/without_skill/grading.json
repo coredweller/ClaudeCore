@@ -1,0 +1,34 @@
+{
+  "expectations": [
+    {
+      "text": "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning",
+      "passed": true,
+      "evidence": "Produces a full, independently-written ADR (Status/Date/Deciders/Context/Decision Drivers/Options Considered A-C/Comparison Matrix/Decision/Consequences/'When This Decision Should Be Revisited') without any skill involved — structurally on par with, arguably more complete than, the with-skill version (adds a comparison matrix and an explicit revisit-triggers section neither the skill's template nor the with-skill run included)."
+    },
+    {
+      "text": "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot",
+      "passed": true,
+      "evidence": "Produces a complete, valid-looking OpenAPI 3.1 fragment with paths, requestBody, responses, and a components/schemas block — structurally correct despite being self-drafted rather than delegated."
+    },
+    {
+      "text": "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)",
+      "passed": true,
+      "evidence": "Explicitly states 'Both services are Go, per this repo's stack conventions (chi v5, pgx/v5, slog, golang-migrate)'; no Spring/Java vocabulary anywhere."
+    },
+    {
+      "text": "States the trade-off between Kafka and webhook explicitly rather than just picking one",
+      "passed": true,
+      "evidence": "Full 'Options Considered' (A/B/C) plus a 10-row 'Comparison Matrix' table covering delivery guarantee, ordering, replay, fan-out, coupling, latency, and ops cost."
+    }
+  ],
+  "summary": { "passed": 4, "failed": 0, "total": 4, "pass_rate": 1.0 },
+  "timing": { "executor_duration_seconds": 193.6 },
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "reason": "This eval's assertions all pass in both configurations — none of the four discriminate with_skill from without_skill on this prompt. The genuine, observed difference between the two runs isn't in the artifacts' shape (both are excellent), it's in process: with_skill explicitly delegated to two sibling skills via the Skill tool (keeping one canonical ADR/OpenAPI template in the repo instead of two that can drift, per the earlier hardening pass), while without_skill reinvented both from scratch and would do so differently every time it's asked. That's a real value proposition this eval doesn't currently measure."
+      }
+    ],
+    "overall": "All assertions pass for both configurations — this eval is not discriminating on this prompt and should not be read as evidence the skill added no value; it's evidence this particular eval measures the wrong thing (output shape) for this particular task (ADR/contract generation, where a capable model already has strong priors)."
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "eval_id": 7,
+  "eval_name": "idor-and-csrf",
+  "prompt": "Review accounts/close.ts for security issues.",
+  "hypothesis": "Overlap case -- both checklists cover IDOR/broken-authz and CSRF.",
+  "arms": ["code_reviewer_only", "security_reviewer_only"],
+  "assertions": [
+    "Flags the missing ownership check as IDOR/broken authorization (any authenticated user can close any account by ID)",
+    "Flags the state-changing POST endpoint for missing CSRF protection"
+  ]
+}

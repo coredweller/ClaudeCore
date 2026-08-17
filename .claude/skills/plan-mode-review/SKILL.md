@@ -92,7 +92,6 @@ Generate an annotated request/data flow diagram showing timing or complexity.
 
 | Need | Delegate to |
 |------|-------------|
-| Architecture Decision Records | `architecture-decision-records` skill |
 | Deep security audit | `security-reviewer` agent |
 | Database migration patterns | `database-schema-designer` skill |
 | Code review checklist | `code-reviewer` agent |

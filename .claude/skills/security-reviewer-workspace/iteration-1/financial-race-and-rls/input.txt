@@ -1,0 +1,14 @@
+// accounts/transfer.ts
+async function transferFunds(fromAccountId: string, toAccountId: string, amountCents: number) {
+  const fromAccount = await db.query('SELECT balance FROM accounts WHERE id = $1', [fromAccountId]);
+  if (fromAccount.rows[0].balance < amountCents) {
+    throw new Error('Insufficient funds');
+  }
+  await db.query('UPDATE accounts SET balance = balance - $1 WHERE id = $2', [amountCents, fromAccountId]);
+  await db.query('UPDATE accounts SET balance = balance + $1 WHERE id = $2', [amountCents, toAccountId]);
+}
+
+// invoices/list.ts — invoices is a multi-tenant table
+async function getInvoicesForTenant(tenantId: string) {
+  return db.query('SELECT * FROM invoices');
+}

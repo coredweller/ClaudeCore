@@ -24,12 +24,16 @@ Generate OpenAPI specs directly from annotated code. Each stack auto-generates t
 
 ### Dependency
 
-```java
-// build.gradle.kts
-dependencies {
-    implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:2.8.0")
-}
+```xml
+<!-- pom.xml -->
+<dependency>
+    <groupId>org.springdoc</groupId>
+    <artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
+    <version>2.8.18</version>
+</dependency>
 ```
+
+Check the current release before pinning — springdoc-openapi ships frequently.
 
 ### Configuration
 

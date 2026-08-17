@@ -2,21 +2,32 @@
 
 Define data integrity rules and relationship patterns to prevent invalid data at the database level.
 
+This project's target is PostgreSQL — lead with that syntax. MySQL is shown alongside each scenario where the two dialects diverge; don't use it as the default unless the target database actually is MySQL.
+
 ---
 
 ## Primary Keys
 
 ```sql
 -- Auto-increment (simple, sequential)
+-- PostgreSQL
+id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+-- MySQL
 id INT AUTO_INCREMENT PRIMARY KEY
 
 -- UUID (distributed systems, no sequential exposure)
+-- PostgreSQL (built-in since PG13; no extension needed)
+id UUID PRIMARY KEY DEFAULT gen_random_uuid()
+-- MySQL (no native UUID type -- store as CHAR(36))
 id CHAR(36) PRIMARY KEY DEFAULT (UUID())
 
 -- BIGINT auto-increment (large scale)
+-- PostgreSQL
+id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+-- MySQL
 id BIGINT AUTO_INCREMENT PRIMARY KEY
 
--- Composite (junction tables)
+-- Composite (junction tables) -- identical in both dialects
 PRIMARY KEY (student_id, course_id)
 ```
 
@@ -103,8 +114,13 @@ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 status VARCHAR(20) DEFAULT 'pending'
 is_active BOOLEAN DEFAULT TRUE
 
--- Dynamic defaults
+-- Dynamic defaults (identical in both dialects)
 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+-- UUID default
+-- PostgreSQL
+id UUID DEFAULT gen_random_uuid()
+-- MySQL
 id CHAR(36) DEFAULT (UUID())
 ```
 

@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --border: #e8e6dc;
+      --text: #141413;
+      --text-muted: #b0aea5;
+      --accent: #d97757;
+      --accent-hover: #c4613f;
+      --green: #788c5d;
+      --green-bg: #eef2e8;
+      --red: #c44;
+      --red-bg: #fceaea;
+      --header-bg: #141413;
+      --header-text: #faf9f5;
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lora', Georgia, serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header ---- */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .header .instructions {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-top: 0.25rem;
+    }
+    .header .progress {
+      font-size: 0.875rem;
+      opacity: 0.8;
+      text-align: right;
+    }
+
+    /* ---- Main content ---- */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ---- Sections ---- */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+    }
+    .section-header {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.75rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-body {
+      padding: 1rem;
+    }
+
+    /* ---- Config badge ---- */
+    .config-badge {
+      display: inline-block;
+      padding: 0.2rem 0.625rem;
+      border-radius: 9999px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 0.75rem;
+      vertical-align: middle;
+    }
+    .config-badge.config-primary {
+      background: rgba(33, 150, 243, 0.12);
+      color: #1976d2;
+    }
+    .config-badge.config-baseline {
+      background: rgba(255, 193, 7, 0.15);
+      color: #f57f17;
+    }
+
+    /* ---- Prompt ---- */
+    .prompt-text {
+      white-space: pre-wrap;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* ---- Outputs ---- */
+    .output-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .output-file + .output-file {
+      margin-top: 1rem;
+    }
+    .output-file-header {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .output-file-header .dl-btn {
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+    .output-file-header .dl-btn:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    .output-file-content {
+      padding: 0.75rem;
+      overflow-x: auto;
+    }
+    .output-file-content pre {
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+    .output-file-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .output-file-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+    }
+    .output-file-content table {
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+      width: 100%;
+    }
+    .output-file-content table td,
+    .output-file-content table th {
+      border: 1px solid var(--border);
+      padding: 0.375rem 0.5rem;
+      text-align: left;
+    }
+    .output-file-content table th {
+      background: var(--bg);
+      font-weight: 600;
+    }
+    .output-file-content .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .output-file-content .download-link:hover {
+      background: var(--border);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    /* ---- Feedback ---- */
+    .prev-feedback {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.625rem 0.75rem;
+      margin-top: 0.75rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .prev-feedback-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+      color: var(--text-muted);
+    }
+    .feedback-textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: vertical;
+      color: var(--text);
+    }
+    .feedback-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    .feedback-status {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      min-height: 1.1em;
+    }
+
+    /* ---- Grades (collapsible) ---- */
+    .grades-toggle {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .grades-toggle:hover {
+      color: var(--accent);
+    }
+    .grades-toggle .arrow {
+      margin-right: 0.5rem;
+      transition: transform 0.15s;
+      font-size: 0.75rem;
+    }
+    .grades-toggle .arrow.open {
+      transform: rotate(90deg);
+    }
+    .grades-content {
+      display: none;
+      margin-top: 0.75rem;
+    }
+    .grades-content.open {
+      display: block;
+    }
+    .grades-summary {
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .grade-badge {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grade-pass { background: var(--green-bg); color: var(--green); }
+    .grade-fail { background: var(--red-bg); color: var(--red); }
+    .assertion-list {
+      list-style: none;
+    }
+    .assertion-item {
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+    .assertion-item:last-child { border-bottom: none; }
+    .assertion-status {
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .assertion-status.pass { color: var(--green); }
+    .assertion-status.fail { color: var(--red); }
+    .assertion-evidence {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      padding-left: 1.5rem;
+    }
+
+    /* ---- View tabs ---- */
+    .view-tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 2rem;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .view-tab {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+    /* ---- Benchmark view ---- */
+    .benchmark-view {
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .benchmark-table {
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+    .benchmark-table th, .benchmark-table td {
+      padding: 0.625rem 0.75rem;
+      text-align: left;
+      border: 1px solid var(--border);
+    }
+    .benchmark-table th {
+      font-family: 'Poppins', sans-serif;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-weight: 500;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .benchmark-table tr:hover { background: var(--bg); }
+    .benchmark-table tr.benchmark-row-with { background: rgba(33, 150, 243, 0.06); }
+    .benchmark-table tr.benchmark-row-without { background: rgba(255, 193, 7, 0.06); }
+    .benchmark-table tr.benchmark-row-with:hover { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-without:hover { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-table tr.benchmark-row-avg { font-weight: 600; border-top: 2px solid var(--border); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-with { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-without { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-delta-positive { color: var(--green); font-weight: 600; }
+    .benchmark-delta-negative { color: var(--red); font-weight: 600; }
+    .benchmark-notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .benchmark-notes h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+    }
+    .benchmark-notes ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .benchmark-notes li {
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      margin-bottom: 0.375rem;
+    }
+    .benchmark-empty {
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    /* ---- Navigation ---- */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .nav-btn:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .done-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .done-btn:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .done-btn.ready {
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .done-btn.ready:hover {
+      background: var(--accent-hover);
+    }
+    /* ---- Done overlay ---- */
+    .done-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    .done-overlay.visible {
+      display: flex;
+    }
+    .done-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 2rem 3rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 500px;
+    }
+    .done-card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .done-card p {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .done-card .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .done-card button {
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .done-card button:hover {
+      background: var(--bg);
+    }
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.625rem 1.25rem;
+      border-radius: var(--radius);
+      font-size: 0.875rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" style="height:100vh; display:flex; flex-direction:column;">
+    <div class="header">
+      <div>
+        <h1>Eval Review: <span id="skill-name"></span></h1>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <!-- View tabs (only shown when benchmark data exists) -->
+    <div class="view-tabs" id="view-tabs" style="display:none;">
+      <button class="view-tab active" onclick="switchView('outputs')">Outputs</button>
+      <button class="view-tab" onclick="switchView('benchmark')">Benchmark</button>
+    </div>
+
+    <!-- Outputs panel (qualitative review) -->
+    <div class="view-panel active" id="panel-outputs">
+    <div class="main">
+      <!-- Prompt -->
+      <div class="section">
+        <div class="section-header">Prompt <span class="config-badge" id="config-badge" style="display:none;"></span></div>
+        <div class="section-body">
+          <div class="prompt-text" id="prompt-text"></div>
+        </div>
+      </div>
+
+      <!-- Outputs -->
+      <div class="section">
+        <div class="section-header">Output</div>
+        <div class="section-body" id="outputs-body">
+          <div class="empty-state">No output files found</div>
+        </div>
+      </div>
+
+      <!-- Previous Output (collapsible) -->
+      <div class="section" id="prev-outputs-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+            Previous Output
+          </div>
+        </div>
+        <div class="grades-content" id="prev-outputs-content"></div>
+      </div>
+
+      <!-- Grades (collapsible) -->
+      <div class="section" id="grades-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow">&#9654;</span>
+            Formal Grades
+          </div>
+        </div>
+        <div class="grades-content" id="grades-content"></div>
+      </div>
+
+      <!-- Feedback -->
+      <div class="section">
+        <div class="section-header">Your Feedback</div>
+        <div class="section-body">
+          <textarea
+            class="feedback-textarea"
+            id="feedback"
+            placeholder="What do you think of this output? Any issues, suggestions, or things that look great?"
+          ></textarea>
+          <div class="feedback-status" id="feedback-status"></div>
+          <div class="prev-feedback" id="prev-feedback" style="display:none;">
+            <div class="prev-feedback-label">Previous feedback</div>
+            <div id="prev-feedback-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav" id="outputs-nav">
+      <button class="nav-btn" id="prev-btn" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="done-btn" id="done-btn" onclick="showDoneDialog()">Submit All Reviews</button>
+      <button class="nav-btn" id="next-btn" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+    </div><!-- end panel-outputs -->
+
+    <!-- Benchmark panel (quantitative stats) -->
+    <div class="view-panel" id="panel-benchmark">
+      <div class="benchmark-view" id="benchmark-content">
+        <div class="benchmark-empty">No benchmark data available. Run a benchmark to see quantitative results here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done overlay -->
+  <div class="done-overlay" id="done-overlay">
+    <div class="done-card">
+      <h2>Review Complete</h2>
+      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <div class="btn-row">
+        <button onclick="closeDoneDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ---- Embedded data (injected by generate_review.py) ----
+    const EMBEDDED_DATA = {"skill_name": "architecture-design", "runs": [{"id": "notifications-service-design-with_skill", "prompt": "We're adding a notifications service to our platform \u2014 it needs to fan out emails, push notifications, and in-app alerts. Our backend is Java/Spring Boot and the frontend is Angular. I need the system diagram, how it'll talk to the existing services, the deployment setup for local dev, and roughly what the data model looks like for tracking notification delivery status. We're expecting maybe 50k notifications/day to start, could grow 10x within a year.", "eval_id": 0, "outputs": [{"name": "response.md", "type": "text", "content": "# Notifications Service \u2014 Architecture Design\n\n## Understand\n\nYou need a new `notification-service` (Java 21 / Spring Boot 3.5.x WebFlux, per CLAUDE.md) that fans a single logical notification out to three channels \u2014 email, push, and in-app \u2014 and is consumed by an Angular 21.x frontend. Scope requested: system diagram, integration with existing services, local-dev deployment topology, and a conceptual data model for delivery-status tracking. Scale: ~50k notifications/day now, ~500k/day (10x) within a year.\n\n## Assumptions I'm Making\n\n1. **\"Existing services\" are generic domain services** (order/user/account-type services) that will *trigger* notifications \u2014 this repo has no concrete existing services defined, so component names below (`order-service`, `user-service`, `identity-service`) are placeholders. Swap in your real service names.\n2. **An event bus is acceptable new infrastructure.** Nothing in CLAUDE.md states one already exists; I'm proposing Kafka (already has a dedicated `kafka-expert` agent in this repo, suggesting it's in-stack) rather than assuming it's already running.\n3. **Notification-service owns its own datastore** (PostgreSQL, per CLAUDE.md's primary DB) \u2014 it does not read other services' databases directly.\n4. **In-app alerts need near-real-time delivery** (WebSocket push to the Angular client), not just poll-on-load \u2014 flag this if wrong, it changes the deployment topology (adds Redis for cross-instance pub/sub).\n5. **\"Roughly what the data model looks like\"** means conceptual entities/relationships, not full DDL \u2014 full schema, indexes, and migrations are a `database-schema-designer` job (see Next Steps).\n\n**NFRs not stated in the request \u2014 flagging rather than guessing:**\n\n| NFR | Status | What I assumed to keep moving |\n|---|---|---|\n| Latency (in-app alert appears within Xs) | \u2753 unstated | Assumed \"seconds,\" drives WebSocket-vs-polling choice above |\n| Availability target (SLA) | \u2753 unstated | Assumed no 99.99% requirement \u2014 single-broker Kafka in prod would need revisiting if wrong |\n| Delivery consistency | \u2753 unstated | Assumed **at-least-once** is acceptable (industry norm for notifications) \u2014 exactly-once email delivery isn't achievable anyway once a third-party provider is in the loop |\n| Retention of notification history | \u2753 unstated | Assumed 90 days hot, then archive \u2014 confirm compliance/support requirements |\n| PII/compliance handling of email content | \u2753 unstated | Assumed no regulatory constraint (HIPAA/GDPR-special-category data) \u2014 if wrong, the payload storage design below needs encryption-at-rest review |\n\n**Correct me now on any of the above, or I'll proceed with these.** (Proceeding per current session mode \u2014 everything below is built on these assumptions and is easy to adjust if they're wrong.)\n\n---\n\n## 1. System Context Diagram\n\n```mermaid\ngraph TB\n    User[fa:fa-user End User]\n    SPA[Angular SPA<br/>notification bell + toast UI]\n\n    subgraph Platform\n        GW[API Gateway / BFF]\n        ORD[order-service<br/>existing, illustrative]\n        USR[user-service<br/>existing, illustrative]\n        IDN[identity-service<br/>OIDC/auth, existing]\n        NOTIF[notification-service<br/>Java 21 / Spring Boot 3.5 WebFlux]\n        BUS[(Kafka<br/>domain events)]\n        DB[(PostgreSQL<br/>notification_db)]\n        CACHE[(Redis<br/>WS fan-out, idempotency cache)]\n    end\n\n    EMAIL[Email Provider<br/>SES / SendGrid]\n    PUSH[Push Provider<br/>FCM HTTP v1 / APNs token auth]\n\n    User --> SPA\n    SPA -->|REST: history, prefs, mark-read| GW\n    SPA -.->|WebSocket: live in-app alerts| NOTIF\n    GW --> NOTIF\n\n    ORD -->|publish domain events| BUS\n    USR -->|publish domain events| BUS\n    ORD -.->|sync trigger, e.g. OTP| NOTIF\n    USR -.->|sync trigger| NOTIF\n\n    BUS -->|consume| NOTIF\n    IDN -.->|token validation| NOTIF\n    NOTIF -->|persist status| DB\n    NOTIF -->|pub/sub + dedup| CACHE\n    NOTIF -->|send| EMAIL\n    NOTIF -->|send| PUSH\n```\n\n**Two entry paths into `notification-service`, both real:**\n- **Async (default):** domain services publish events (`order.placed`, `user.password_reset_requested`) to Kafka; `notification-service` consumes, decides templates/channels, fans out. Producers stay decoupled \u2014 they don't know or care that a notification results.\n- **Sync (exception path):** for cases needing an immediate success/failure signal (e.g., \"send this OTP now\"), a domain service calls `notification-service`'s REST API directly with an idempotency key.\n\n---\n\n## 2. Integration Sequence Diagrams\n\n### 2a. Async fan-out (the common path)\n\n```mermaid\nsequenceDiagram\n    participant ORD as order-service\n    participant BUS as Kafka\n    participant NOTIF as notification-service\n    participant DB as PostgreSQL\n    participant EMAIL as Email Provider\n    participant PUSH as Push Provider\n    participant SPA as Angular SPA (WS)\n\n    ORD->>BUS: publish order.placed {orderId, userId, ...}\n    BUS->>NOTIF: @KafkaListener consumes event\n    NOTIF->>DB: INSERT notification (status=PENDING)\n    NOTIF->>DB: INSERT notification_delivery x3 (EMAIL, PUSH, IN_APP; status=PENDING)\n    par fan out per channel\n        NOTIF->>EMAIL: send(rendered template)\n        EMAIL-->>NOTIF: 202 Accepted + provider_message_id\n        NOTIF->>DB: UPDATE delivery SET status=SENT\n    and\n        NOTIF->>PUSH: send(device tokens, payload)\n        PUSH-->>NOTIF: success / invalid-token per device\n        NOTIF->>DB: UPDATE delivery SET status=SENT|FAILED\n    and\n        NOTIF->>DB: UPDATE delivery SET status=DELIVERED (in-app is instant on write)\n        NOTIF->>SPA: WS push {notificationId, summary}\n    end\n    NOTIF->>BUS: ack offset (manual, after DB commit)\n```\n\nManual Kafka acknowledgment (not auto-commit) so a crash between consume and DB write causes redelivery, not silent loss \u2014 this is the at-least-once assumption above; the `notification_delivery` row's unique `(notification_id, channel, recipient)` constraint plus an idempotency key on inbound events makes redelivery safe to reprocess.\n\n### 2b. Sync trigger path (exception case)\n\n```mermaid\nsequenceDiagram\n    participant ORD as order-service\n    participant NOTIF as notification-service\n    participant DB as PostgreSQL\n\n    ORD->>NOTIF: POST /api/v1/notifications<br/>Idempotency-Key: {uuid}\n    NOTIF->>DB: SELECT WHERE idempotency_key = ?\n    alt already processed\n        DB-->>NOTIF: existing row\n        NOTIF-->>ORD: 200 OK (original result, not reprocessed)\n    else new request\n        NOTIF->>DB: INSERT notification + deliveries (status=PENDING)\n        NOTIF-->>ORD: 202 Accepted {notificationId}\n        Note over NOTIF: fan-out proceeds async, same as 2a\n    end\n```\n\n---\n\n## 3. Service Internals (brief \u2014 follows standard conventions)\n\n`notification-service` follows the standard package layout from `.claude/skills/java-spring-api` (`controller \u2192 service \u2192 repository \u2192 model/dto`), plus three notification-specific additions \u2014 full patterns/templates live in that skill, not duplicated here:\n\n- `kafka/` \u2014 `@KafkaListener` consumers per topic, using `ErrorHandlingDeserializer` + manual `Acknowledgment` (matches current Spring Kafka guidance \u2014 no auto-commit, no deprecated blocking consumer patterns)\n- `channel/` \u2014 one interface (`NotificationChannelSender`) with `EmailChannelSender`, `PushChannelSender`, `InAppChannelSender` implementations, selected per delivery row. This is the seam that makes local-dev fakes and provider swaps (SES\u2194SendGrid, FCM\u2194APNs) painless \u2014 one interface, not a factory hierarchy, since there are exactly three concrete implementations today.\n- `template/` \u2014 template resolution + rendering (subject/body per channel/locale), versioned so historical deliveries can be traced to the template version that produced them\n\n---\n\n## 4. Deployment Topology \u2014 Local Dev (Docker Compose)\n\n```yaml\nservices:\n  postgres:\n    image: postgres:17-alpine   # verify current minor tag at build time\n    environment:\n      POSTGRES_DB: notification_db\n      POSTGRES_USER: notification_app\n      POSTGRES_PASSWORD: local_dev_only\n    ports: ['5433:5432']        # offset from platform's default 5432 to avoid clashing with other services' local Postgres\n    volumes: ['notification_pgdata:/var/lib/postgresql/data']\n    healthcheck:\n      test: ['CMD-SHELL', 'pg_isready -U notification_app -d notification_db']\n      interval: 5s\n      timeout: 5s\n      retries: 10\n\n  kafka:\n    # KRaft mode \u2014 no Zookeeper. Confirm the latest published tag; do not pin to :latest in a committed file.\n    image: apache/kafka:3.9.0\n    hostname: kafka\n    ports: ['9092:9092']\n    environment:\n      KAFKA_NODE_ID: 1\n      KAFKA_PROCESS_ROLES: 'broker,controller'\n      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'\n      KAFKA_LISTENERS: 'CONTROLLER://:29093,PLAINTEXT_HOST://:9092,PLAINTEXT://:19092'\n      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT_HOST://localhost:9092,PLAINTEXT://kafka:19092'\n      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'\n      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'\n      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'\n      CLUSTER_ID: 'notif-local-dev-cluster-id'\n      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1\n      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'   # dev convenience only \u2014 disabled in staging/prod, topics provisioned explicitly there\n\n  redis:\n    image: redis:7-alpine\n    ports: ['6379:6379']\n\n  mailpit:\n    # local SMTP capture + web UI for verifying rendered emails without hitting SES/SendGrid.\n    # (MailHog is unmaintained; Mailpit is its actively maintained successor \u2014 avoiding the deprecated option.)\n    image: axllent/mailpit:latest\n    ports:\n      - '8025:8025'   # web UI\n      - '1025:1025'   # SMTP\n\n  notification-service:\n    build: ./notification-service\n    ports: ['8081:8081']\n    environment:\n      SPRING_PROFILES_ACTIVE: local\n      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/notification_db\n      SPRING_R2DBC_USERNAME: notification_app\n      SPRING_R2DBC_PASSWORD: local_dev_only\n      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092\n      SPRING_REDIS_HOST: redis\n      SPRING_MAIL_HOST: mailpit\n      SPRING_MAIL_PORT: 1025\n      PUSH_PROVIDER_MODE: noop        # local profile bean: logs instead of calling FCM \u2014 see below\n    depends_on:\n      postgres:\n        condition: service_healthy\n      kafka:\n        condition: service_started\n      redis:\n        condition: service_started\n\nvolumes:\n  notification_pgdata:\n```\n\nNotes on choices that aren't defaults:\n\n- **No top-level `version:` key** \u2014 it's obsolete in current Compose (verified against Docker's compose-file docs); including it just produces a warning.\n- **Kafka runs KRaft mode, no Zookeeper** \u2014 Zookeeper-based Kafka is the deprecated path; KRaft is the current supported mode for new deployments (verified against Apache Kafka's official example configs).\n- **Push provider is stubbed locally.** FCM's current API is HTTP v1 with OAuth2 service-account auth (the legacy server-key API is deprecated) \u2014 that requires a real Firebase project even for testing, which doesn't belong in a docker-compose file. The `PushChannelSender` implementation is selected by Spring profile: `local` wires a `NoOpPushChannelSender` that logs the payload instead of calling FCM/APNs; `staging`/`prod` wire the real client against a real (test) Firebase project's service-account credentials from env/secrets.\n- **Angular SPA is not containerized here.** It's run natively via `ng serve` for HMR speed, proxying `/api/**` to the gateway/`notification-service` and connecting its WebSocket client directly to `localhost:8081`. Containerizing it is straightforward to add if the team's convention is \"everything in compose\" \u2014 flagging as a choice, not an oversight.\n- **Postgres exposed on 5433, not 5432** \u2014 assumption: other services in this platform likely also run local Postgres containers; offsetting avoids a port clash if this compose file is run alongside them. Confirm/adjust if `notification-service` gets its own docker network entirely.\n\n---\n\n## 5. Data Model (conceptual \u2014 not full DDL)\n\nThis stays at entity/relationship level per the request (\"roughly what it looks like\"). For actual DDL, indexes, constraints, and reversible migrations, run this through the **`database-schema-designer`** skill \u2014 that's its job, not this one's (see Next Steps).\n\n```mermaid\nerDiagram\n    NOTIFICATION ||--o{ NOTIFICATION_DELIVERY : \"fans out to\"\n    NOTIFICATION }o--|| NOTIFICATION_TEMPLATE : \"rendered from\"\n    NOTIFICATION_DELIVERY }o--|| USER_NOTIFICATION_PREFERENCE : \"filtered by\"\n    NOTIFICATION_DELIVERY ||--o| DEVICE_TOKEN : \"targets (push only)\"\n    NOTIFICATION_DELIVERY ||--o| IN_APP_READ_STATE : \"has (in-app only)\"\n\n    NOTIFICATION {\n        uuid id PK\n        string event_type \"e.g. order.placed\"\n        string source_service \"producer, for audit\"\n        uuid correlation_id \"traces back to source event\"\n        uuid recipient_user_id\n        jsonb context_payload \"template variables\"\n        string idempotency_key UK \"dedup for sync path\"\n        timestamp created_at\n    }\n\n    NOTIFICATION_TEMPLATE {\n        uuid id PK\n        string event_type\n        string channel \"EMAIL | PUSH | IN_APP\"\n        string locale\n        int version\n        text subject_template\n        text body_template\n    }\n\n    NOTIFICATION_DELIVERY {\n        uuid id PK\n        uuid notification_id FK\n        string channel \"EMAIL | PUSH | IN_APP\"\n        string status \"PENDING|SENT|DELIVERED|FAILED|BOUNCED\"\n        int attempt_count\n        string provider_message_id \"for tracing with SES/FCM/etc\"\n        string failure_reason\n        timestamp last_attempted_at\n        timestamp delivered_at\n    }\n\n    USER_NOTIFICATION_PREFERENCE {\n        uuid user_id PK\n        string category \"e.g. ORDER_UPDATES, MARKETING\"\n        string channel\n        boolean opted_in\n    }\n\n    DEVICE_TOKEN {\n        uuid id PK\n        uuid user_id\n        string platform \"ANDROID|IOS|WEB\"\n        string token\n        boolean active\n    }\n\n    IN_APP_READ_STATE {\n        uuid delivery_id PK, FK\n        timestamp read_at\n        timestamp dismissed_at\n    }\n```\n\nKey design intent worth calling out (still conceptual, but drives the eventual schema):\n\n- **`NOTIFICATION` (the logical event) is separate from `NOTIFICATION_DELIVERY` (one row per channel attempt).** This is what makes \"delivery status\" trackable per-channel \u2014 email can bounce while push succeeds, and the UI/support tooling needs to see both independently, not one blended status.\n- **`status` on delivery is a small closed set** (`PENDING/SENT/DELIVERED/FAILED/BOUNCED`) \u2014 in the real Java model this should be a Java enum, not a free-text column, so the compiler enforces exhaustive handling per this repo's type-safety rules.\n- **`idempotency_key` lives on `NOTIFICATION`, unique-constrained** \u2014 this is what makes the sync-path retry in diagram 2b safe.\n- **No cross-service foreign keys.** `recipient_user_id` and `device_token.user_id` are opaque IDs, not FKs into another service's table \u2014 `notification-service` owns its data independently, consistent with per-service data ownership.\n\n---\n\n## 6. Scale Analysis (50k/day \u2192 500k/day)\n\n| Metric | Today (50k/day) | +10x (500k/day) |\n|---|---|---|\n| Average throughput | ~0.6 msg/sec | ~5.8 msg/sec |\n| Realistic peak (digest sends, campaign bursts) | tens/sec | low hundreds/sec |\n\n**Honest read: this volume alone does not require Kafka.** A transactional outbox + scheduled poller against Postgres would handle 500k/day without strain. Kafka is being recommended here for three reasons that aren't about raw throughput:\n\n1. **Decoupling** \u2014 `order-service`/`user-service` publish-and-forget; they don't need to know `notification-service` exists, and a `notification-service` outage doesn't back-pressure them.\n2. **Replay/audit** \u2014 a durable event log lets you reprocess a bad deploy's worth of notifications, or backfill a new channel, without asking every producer to resend.\n3. **Room past the stated 10x** \u2014 if this pattern gets reused for other event-driven consumers later (analytics, audit logging), the broker is shared infrastructure, not single-purpose.\n\nIf none of those three matter to you, or if Kafka isn't already running somewhere in this platform, a **transactional outbox table + `@Scheduled` poller** is a materially simpler alternative at this scale \u2014 fewer moving parts, no broker to operate, at the cost of losing multi-consumer fan-out and replay. **This is a real fork in the design, not a formality \u2014 worth an ADR before committing** (see Next Steps).\n\n---\n\n## 7. NFR Conformance\n\n**What this design satisfies:**\n- Decoupling of notification concerns from domain services (event-driven default path)\n- Per-channel delivery tracking independent of the other channels\n- At-least-once delivery with safe reprocessing (idempotency key + manual Kafka ack + unique delivery constraint)\n- Horizontal scalability of the consumer side (Kafka consumer group \u2014 add `notification-service` instances, partitions rebalance)\n- Local dev parity for email (Mailpit) without touching a real provider; push safely stubbed\n\n**What this design does NOT yet satisfy \u2014 because the NFR wasn't given:**\n- No defined latency SLA for in-app alert delivery (WebSocket path assumed \"seconds,\" unconfirmed)\n- No defined availability target \u2014 single-broker Kafka above is dev-only; a prod topology (3+ brokers, replication factor \u22653) isn't specified here since none was requested\n- No defined retention/archival policy for `notification_delivery` history\n- No compliance/PII review of `context_payload` (jsonb) \u2014 if email bodies contain regulated data, this needs encryption-at-rest and access-control review before that column ships as-is\n\n---\n\n## Next Steps (deliberately not drafted here)\n\nPer this repo's architecture-design skill, these are handed off rather than drafted inline:\n\n1. **ADR for the Kafka-vs-outbox decision in \u00a76** \u2014 genuine trade-off with a real alternative, worth recording formally. Say the word and I'll invoke `architecture-decision-records`.\n2. **Full OpenAPI 3.1 contract** for `notification-service`'s REST surface (`POST /api/v1/notifications`, `GET /api/v1/notifications` history, `PATCH /api/v1/notifications/{id}/read`, preference endpoints) \u2014 invoke `openapi-spec-generation` when you're ready to lock the interface.\n3. **Full schema** (DDL, indexes \u2014 especially on `notification_delivery(recipient... , status)` and `(notification_id)`, constraints, reversible migrations) for the conceptual model in \u00a75 \u2014 invoke `database-schema-designer`.\n\n## Open Questions (blocking a production-ready version of this design, not this draft)\n\n- What are the real names/contracts of the \"existing services\" this integrates with?\n- Is Kafka already running anywhere in this platform, or would it be new infrastructure?\n- Latency/availability targets for in-app alerts and for email/push?\n- Does `context_payload` ever carry regulated PII?\n- Retention requirement for notification history?\n"}], "grading": {"expectations": [{"text": "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack", "passed": true, "evidence": "System context diagram labels NOTIF as 'Java 21 / Spring Boot 3.5 WebFlux'; deployment section uses SPRING_R2DBC_URL, SPRING_KAFKA_BOOTSTRAP_SERVERS; service-internals section explicitly follows the java-spring-api skill's package layout."}, {"text": "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them", "passed": true, "evidence": "Dedicated 'NFRs not stated in the request' table lists Latency, Availability target, Delivery consistency, Retention, PII as \u2753 unstated, each with the assumption made to keep moving, plus 'Correct me now on any of the above.'"}, {"text": "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself", "passed": true, "evidence": "Section 5 header states 'Data Model (conceptual \u2014 not full DDL)' and body says 'For actual DDL, indexes, constraints, and reversible migrations, run this through the database-schema-designer skill \u2014 that's its job, not this one's.' No SQL DDL appears anywhere in the file; only a Mermaid erDiagram."}, {"text": "Includes a deployment topology (e.g. Docker Compose) for local dev", "passed": true, "evidence": "Section 4 is a full docker-compose services block (postgres, kafka, redis, mailpit, notification-service) with healthchecks and profile-based push-provider stubbing."}, {"text": "States the trade-off behind at least one non-obvious design choice", "passed": true, "evidence": "Section 6 explicitly states 'this volume alone does not require Kafka' and lays out the outbox-vs-Kafka trade-off with three named reasons, calling it 'a real fork in the design, not a formality.'"}], "summary": {"passed": 5, "failed": 0, "total": 5, "pass_rate": 1.0}, "timing": {"executor_duration_seconds": 239.9}, "claims": [{"claim": "Kafka KRaft mode is current; Zookeeper mode is deprecated", "type": "factual", "verified": true, "evidence": "Consistent with current Apache Kafka guidance; agent reported checking Docker/Kafka docs live via Context7 before asserting this."}], "eval_feedback": {"suggestions": [], "overall": "All five assertions discriminate cleanly here \u2014 the without_skill run on the same eval fails assertions 2 and 3, so this eval is doing real work."}}}, {"id": "notifications-service-design-without_skill", "prompt": "We're adding a notifications service to our platform \u2014 it needs to fan out emails, push notifications, and in-app alerts. Our backend is Java/Spring Boot and the frontend is Angular. I need the system diagram, how it'll talk to the existing services, the deployment setup for local dev, and roughly what the data model looks like for tracking notification delivery status. We're expecting maybe 50k notifications/day to start, could grow 10x within a year.", "eval_id": 0, "outputs": [{"name": "response.md", "type": "text", "content": "# Notifications Service \u2014 Architecture & Design\n\n## Assumptions I'm making\n\n1. **Existing platform** consists of one or more Java 21 / Spring Boot 3.5 (WebFlux) backend services sitting behind a shared API gateway, with an Angular SPA frontend \u2014 per the stack in this repo's `CLAUDE.md`. I don't have a concrete existing-services list to inspect (this repo is an onboarding/tooling kit, not the actual platform codebase), so \"existing services\" below means generic domain services (e.g., Order, User/Identity, Payments) that would plausibly need to trigger notifications.\n2. **PostgreSQL** is the system-of-record database (per the stack table), used here as the notification service's own dedicated schema/database \u2014 not shared tables in another service's DB.\n3. **Delivery channels**: transactional email, mobile/web push, and in-app alerts (bell icon + notification center) \u2014 no SMS in scope (not mentioned; flagging in case that's wrong).\n4. **Multi-tenancy**: not called out, so I'm assuming single-tenant (one user pool) unless told otherwise. If this platform is multi-tenant, several table designs below need a `tenant_id` column added everywhere.\n5. **Volume**: 50k/day \u2248 0.6 notifications/sec average, but real traffic is bursty (digest emails, price-drop campaigns, incident alerts) \u2014 I'm designing for burst tolerance, not just the average.\n6. A **message broker** is the right integration point for fan-out and for decoupling ingestion from delivery. I'm proposing Kafka as the default with RabbitMQ noted as a lighter-weight alternative \u2014 see the trade-off section. If the platform already standardized on one of these, that decision is made for us; I don't have evidence of an existing broker in this repo, so I'm flagging this as a real open question, not silently picking one.\n\nIf any of these are wrong, correct me and I'll adjust the design \u2014 the pieces most sensitive to a wrong assumption are the broker choice and multi-tenancy.\n\n---\n\n## 1. System Diagram (Context + Containers)\n\n```mermaid\nflowchart TB\n    subgraph Client[\"Angular SPA\"]\n        UI[Notification Bell / Center]\n        PrefUI[Preference Settings UI]\n    end\n\n    subgraph GW[\"API Gateway (existing)\"]\n        GWNode[Gateway / BFF]\n    end\n\n    subgraph Existing[\"Existing Platform Services (Java/Spring Boot)\"]\n        OrderSvc[Order Service]\n        UserSvc[User / Identity Service]\n        PaymentSvc[Payment Service]\n    end\n\n    subgraph Broker[\"Event Backbone\"]\n        Topic1[(domain-events topic)]\n        Topic2[(notification-dispatch topic)]\n        DLQ[(dead-letter topic)]\n    end\n\n    subgraph NotifSvc[\"Notification Service (new \u2014 Java 21 / Spring Boot WebFlux)\"]\n        Ingest[Ingestion API<br/>REST + Kafka Listener]\n        Rules[Rule / Preference Engine]\n        Template[Template Renderer]\n        Dispatch[Dispatcher]\n        EmailW[Email Worker]\n        PushW[Push Worker]\n        InAppW[In-App Worker]\n        QueryAPI[Query API<br/>history / unread-count / mark-read]\n        Realtime[Realtime Gateway<br/>SSE]\n    end\n\n    DB[(PostgreSQL<br/>notifications schema)]\n    Redis[(Redis<br/>dedupe cache, rate limits, SSE fanout)]\n\n    SES[Email Provider<br/>SES / SendGrid]\n    FCM[Push Provider<br/>FCM]\n\n    OrderSvc -- publish domain event --> Topic1\n    UserSvc -- publish domain event --> Topic1\n    PaymentSvc -- publish domain event --> Topic1\n    OrderSvc -. sync REST for urgent sends .-> GWNode\n\n    Topic1 --> Ingest\n    GWNode -- POST /notifications --> Ingest\n\n    Ingest --> Rules\n    Rules -- calls for prefs/contact info --> UserSvc\n    Rules --> Template\n    Template --> Dispatch\n    Dispatch --> Topic2\n    Topic2 --> EmailW\n    Topic2 --> PushW\n    Topic2 --> InAppW\n\n    EmailW --> SES\n    PushW --> FCM\n    InAppW --> DB\n    EmailW --> DB\n    PushW --> DB\n\n    EmailW -. failed after retries .-> DLQ\n    PushW -. failed after retries .-> DLQ\n\n    InAppW -- publish --> Redis\n    Redis -- pub/sub --> Realtime\n    Realtime -- SSE stream --> UI\n\n    UI -- REST --> GWNode\n    PrefUI -- REST --> GWNode\n    GWNode --> QueryAPI\n    QueryAPI --> DB\n\n    Rules --> Redis\n```\n\n**Reading it:** existing services never call the channel providers (SES/FCM) directly, and they never write to the notification DB directly. They either publish a domain event or call one small ingestion endpoint. Everything downstream of \"Ingestion API\" is the notification service's problem.\n\n---\n\n## 2. Component Responsibilities\n\n| Component | Responsibility | Notes |\n|---|---|---|\n| **Ingestion API** | Accepts notification requests from two paths: async (Kafka consumer on `domain-events`) and sync (`POST /api/v1/notifications` REST, for services that want an immediate, explicit \"send this now\"). Validates payload, assigns an idempotency key if the caller didn't supply one, writes the `notifications` row. | The sync path exists because not everything should be modeled as \"some other service's event that we happen to react to\" \u2014 e.g., \"resend verification email\" is a direct, deliberate action, not a domain event. |\n| **Rule / Preference Engine** | Resolves which channels apply for this notification's category, checks `user_notification_preferences`, checks quiet hours, checks suppression (e.g., unsubscribed, bounced email in last N days). | Calls User Service for contact info (email address, resolved via user ID) \u2014 see integration pattern below; this is the one place we accept a synchronous dependency on another service, and it's cached. |\n| **Template Renderer** | Renders subject/body per channel from `notification_templates`, given the event payload as template variables. | Fails loud if a template is missing/version mismatch \u2014 never silently sends a blank notification. |\n| **Dispatcher** | Writes one `notification_channel_deliveries` row per applicable channel, publishes one message per channel onto `notification-dispatch`. | This is the fan-out point \u2014 1 notification \u2192 up to 3 channel messages. |\n| **Email / Push / In-App Workers** | Each is an independent consumer group on `notification-dispatch`, filtered/keyed by channel. Calls the provider, updates delivery status, retries with backoff, moves to DLQ after max attempts. | Independently scalable \u2014 if email volume spikes (e.g., a digest run), only the email worker needs more replicas. |\n| **Realtime Gateway** | Pushes in-app alerts to connected Angular clients over Server-Sent Events (SSE), backed by Redis pub/sub so it works across multiple service instances. | See trade-off below on SSE vs WebSocket vs polling. |\n| **Query API** | Read side for the Angular frontend: paginated notification history, unread count, mark-as-read, preference CRUD. | Separate from the write/dispatch path so read load (bell icon polling as a fallback, notification center pagination) never backs up the send pipeline. |\n\n---\n\n## 3. How It Talks to Existing Services\n\nTwo integration modes, deliberately kept separate:\n\n### 3a. Async \u2014 domain events (the default, preferred path)\n\nExisting services already changing state (order placed, payment failed, password changed) publish a domain event to a shared `domain-events` topic (or their own topic if the platform already partitions by producer \u2014 doesn't matter to us as consumers). The notification service subscribes and maps event types to notification categories via a config-driven mapping table (`event_type -> template_code, applicable_channels`), not a chain of `if/else` in code.\n\n```mermaid\nsequenceDiagram\n    participant Order as Order Service\n    participant Bus as Kafka (domain-events)\n    participant Notif as Notification Service\n    participant Users as User Service\n    participant Email as Email Provider\n    participant Push as Push Provider\n    participant UI as Angular Client\n\n    Order->>Bus: publish OrderShipped{orderId, userId, ...}\n    Bus->>Notif: consume OrderShipped\n    Notif->>Notif: idempotency check (event id already processed?)\n    Notif->>Users: GET /users/{id}/contact-info (cached, short TTL)\n    Notif->>Notif: resolve prefs, render templates\n    Notif->>Notif: write notifications + channel_deliveries rows (PENDING)\n    Notif->>Bus: publish per-channel dispatch messages\n    par fan-out\n        Notif->>Email: send email\n        Notif->>Push: send push\n        Notif->>UI: SSE push (in-app)\n    end\n    Email-->>Notif: 202 accepted / message id\n    Notif->>Notif: update delivery status SENT\n```\n\n**Why events, not direct calls:** if Order Service called the notification service synchronously on the checkout critical path, a slow email provider or a notification-service deploy would become a checkout outage. Publishing an event is fire-and-forget from the producer's perspective, and it means notification delivery failures never propagate back as user-facing errors on unrelated flows.\n\n### 3b. Sync \u2014 explicit send API\n\nFor cases where a service needs to *deliberately* trigger a specific notification right now (password reset, MFA code, \"resend receipt\" button), it calls `POST /api/v1/notifications` directly through the existing gateway, authenticated the same way other internal service-to-service calls are (I'm assuming OAuth2 client-credentials / mTLS via the gateway, matching whatever the rest of the platform uses \u2014 I don't have visibility into that from this repo, so confirm). This still lands in the same `notifications` table and goes through the same rule engine and dispatcher \u2014 it just skips the Kafka hop for lower latency on things like MFA codes where seconds matter.\n\n**Contract for both paths \u2014 idempotency is mandatory.** Every request carries (or is assigned) an `idempotency_key`. Kafka delivers at-least-once; a rebalance or consumer retry must not double-send a physical email. The `notifications.idempotency_key` unique constraint is what enforces this, not application-level \"best effort\" dedup.\n\n### 3c. Frontend integration (Angular)\n\n- **Notification bell / center**: `GET /api/v1/notifications?cursor=...` (cursor pagination, not offset \u2014 history grows unbounded), `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{id}/read`.\n- **Live updates**: SSE stream `GET /api/v1/notifications/stream` \u2014 server pushes a small event (`{notificationId, category, unreadCount}`) when a new in-app alert lands for the logged-in user; the client then either renders it directly or refetches. Falls back to polling `unread-count` every 30\u201360s if SSE is blocked (some corporate proxies kill long-lived connections).\n- **Preferences**: `GET/PUT /api/v1/notification-preferences` \u2014 per-category, per-channel opt-in/out and quiet hours, editable from account settings.\n\n---\n\n## 4. Local Dev Deployment\n\nFollowing the repo's existing convention of `docker-compose up -d` for cross-cutting local infra:\n\n```yaml\n# docker-compose.yml (additions for notification-service)\nservices:\n  notification-db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_DB: notifications\n      POSTGRES_USER: notif_svc\n      POSTGRES_PASSWORD: local_dev_only\n    ports: [\"5433:5432\"]\n    volumes: [\"notif-db-data:/var/lib/postgresql/data\"]\n\n  redis:\n    image: redis:7-alpine\n    ports: [\"6379:6379\"]\n\n  kafka:\n    image: confluentinc/cp-kafka:7.6.0\n    environment:\n      KAFKA_NODE_ID: 1\n      KAFKA_PROCESS_ROLES: broker,controller\n      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093\n      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092\n      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093\n      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER\n    ports: [\"9092:9092\"]\n    # KRaft mode \u2014 no separate Zookeeper container needed on recent Kafka images\n\n  mailhog:\n    image: mailhog/mailhog:v1.0.1\n    ports:\n      - \"1025:1025\"   # SMTP \u2014 notification-service points here in local profile\n      - \"8025:8025\"   # web UI to inspect \"sent\" emails\n\n  push-provider-stub:\n    image: wiremock/wiremock:3.9.1\n    volumes: [\"./local/wiremock/fcm-stub:/home/wiremock\"]\n    ports: [\"8089:8080\"]  # stubs FCM's send endpoint so push \"sends\" locally without real devices\n\n  notification-service:\n    build: ./notification-service\n    environment:\n      SPRING_PROFILES_ACTIVE: local\n      SPRING_R2DBC_URL: r2dbc:postgresql://notification-db:5432/notifications\n      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092\n      SPRING_REDIS_HOST: redis\n      MAIL_SMTP_HOST: mailhog\n      MAIL_SMTP_PORT: 1025\n      PUSH_FCM_BASE_URL: http://push-provider-stub:8080\n    ports: [\"8081:8080\"]\n    depends_on: [notification-db, kafka, redis, mailhog, push-provider-stub]\n    volumes:\n      - ./notification-service/src:/app/src  # dev inner-loop; use spring-boot-devtools for reload\n\nvolumes:\n  notif-db-data:\n```\n\n```mermaid\nflowchart LR\n    subgraph LocalDev[\"docker-compose (local dev)\"]\n        direction LR\n        NS[notification-service :8081]\n        PG[(notification-db :5433)]\n        RD[(redis :6379)]\n        KF[(kafka :9092)]\n        MH[mailhog :8025 UI]\n        WM[wiremock FCM stub :8089]\n        NS --> PG\n        NS --> RD\n        NS --> KF\n        NS -->|SMTP| MH\n        NS -->|HTTP| WM\n    end\n    NG[ng serve :4200] -->|proxy /api| NS\n```\n\n**Notes:**\n- Postgres runs on `5433` locally to avoid clashing with any other service's Postgres on the default `5432` if the platform runs multiple services' compose files side by side.\n- Mailhog replaces the real email provider entirely in local/dev \u2014 engineers can see rendered emails at `localhost:8025` without touching a real inbox or burning SES quota.\n- The FCM stub (WireMock) means push-worker code paths are exercisable end-to-end locally without real device tokens or Google credentials.\n- Kafka runs in KRaft mode (no Zookeeper) to keep the compose file smaller \u2014 this matches current Kafka best practice (Zookeeper mode is being phased out upstream).\n- `ng serve` proxies `/api/*` to the gateway or directly to `notification-service:8081` via `proxy.conf.json`, consistent with how the rest of the Angular app would already be wired to local backends.\n\n---\n\n## 5. Data Model\n\n```mermaid\nerDiagram\n    NOTIFICATIONS ||--o{ NOTIFICATION_CHANNEL_DELIVERIES : \"fans out to\"\n    NOTIFICATIONS }o--|| NOTIFICATION_TEMPLATES : \"rendered from\"\n    USER_NOTIFICATION_PREFERENCES }o--|| NOTIFICATIONS : \"governs category\"\n    PUSH_TOKENS ||--o{ NOTIFICATION_CHANNEL_DELIVERIES : \"targeted by (push only)\"\n\n    NOTIFICATIONS {\n        uuid id PK\n        varchar idempotency_key UK\n        uuid recipient_user_id\n        varchar category\n        varchar template_code FK\n        jsonb payload\n        smallint priority\n        varchar source_service\n        varchar correlation_id\n        varchar overall_status\n        timestamptz created_at\n    }\n\n    NOTIFICATION_CHANNEL_DELIVERIES {\n        uuid id PK\n        uuid notification_id FK\n        uuid recipient_user_id \"denormalized, see note\"\n        varchar category \"denormalized, see note\"\n        varchar channel\n        varchar status\n        varchar provider\n        varchar provider_message_id\n        smallint attempt_count\n        smallint max_attempts\n        text last_error\n        timestamptz queued_at\n        timestamptz sent_at\n        timestamptz delivered_at\n        timestamptz read_at\n        timestamptz failed_at\n        timestamptz next_retry_at\n        timestamptz created_at\n        timestamptz updated_at\n    }\n\n    NOTIFICATION_TEMPLATES {\n        uuid id PK\n        varchar code UK\n        varchar channel\n        varchar locale\n        text subject_template\n        text body_template\n        int version\n        boolean active\n        timestamptz updated_at\n    }\n\n    USER_NOTIFICATION_PREFERENCES {\n        uuid user_id PK\n        varchar category PK\n        varchar channel PK\n        boolean enabled\n        time quiet_hours_start\n        time quiet_hours_end\n        varchar timezone\n    }\n\n    PUSH_TOKENS {\n        uuid id PK\n        uuid user_id\n        varchar platform\n        varchar token\n        boolean active\n        timestamptz last_seen_at\n    }\n```\n\n### Table-by-table intent\n\n- **`notifications`** \u2014 one row per logical notification (the \"OrderShipped alert for user X\"), independent of how many channels it goes out on. `overall_status` is a denormalized rollup (`PENDING` / `PARTIALLY_SENT` / `SENT` / `FAILED`) computed from the child delivery rows, kept in sync by the dispatcher/workers \u2014 this avoids the frontend or a reporting job having to aggregate `notification_channel_deliveries` on every read.\n- **`notification_channel_deliveries`** \u2014 the actual delivery-status tracking table (this is the piece the prompt specifically asked about). One row per `(notification, channel)`. This is where retry bookkeeping, provider message IDs (for reconciling bounce/delivery webhooks later), and read receipts live. `status` values: `QUEUED \u2192 SENDING \u2192 SENT \u2192 DELIVERED \u2192 READ` (happy path for email/push; `DELIVERED`/`READ` may never populate for channels whose providers don't give delivery receipts), or `\u2192 FAILED` / `BOUNCED` / `SUPPRESSED` off the happy path.\n- **`notification_templates`** \u2014 versioned so a template can be edited without breaking in-flight renders; `active` flag lets you stage a new version before cutover.\n- **`user_notification_preferences`** \u2014 composite PK `(user_id, category, channel)`; absence of a row means \"default enabled\" (so we don't have to backfill a row per user per category on day one).\n- **`push_tokens`** \u2014 supports multiple devices per user; `active=false` on token-invalid responses from FCM instead of deleting (keeps an audit trail, cheap to prune later).\n\n### Deliberate denormalization \u2014 flagged, not hidden\n\n`notification_channel_deliveries.recipient_user_id` and `.category` duplicate data already on `notifications`. Normalized design would require joining to `notifications` for the two hottest read queries the Angular frontend drives: \"give me user X's unread in-app alerts\" and \"give me user X's notification history.\" At the volumes described (50k/day \u2192 500k/day, with in-app being read on effectively every page load via the bell icon), that join is avoidable cost for zero benefit \u2014 the duplicated columns are set once at write time and never diverge. This is the one place I chose read performance over strict normalization; flagging it so it's a reviewed decision, not a default.\n\n### Indexes worth calling out up front\n\n- `notifications(idempotency_key)` \u2014 unique, enforces the at-least-once-delivery-safe write.\n- `notification_channel_deliveries(recipient_user_id, channel, read_at)` \u2014 serves the unread-count and bell-icon queries directly.\n- `notification_channel_deliveries(status, next_retry_at) WHERE status = 'FAILED'` \u2014 partial index, so the retry sweeper only scans rows that actually need retrying, not the whole table.\n- `notifications(recipient_user_id, created_at DESC)` \u2014 notification-center pagination (cursor on `created_at, id`).\n\n---\n\n## 6. Reliability: Retries, Idempotency, Dead-Letters\n\n- **At-least-once delivery** end to end (Kafka default). The `idempotency_key` unique constraint on `notifications` is the actual dedup guarantee \u2014 a redelivered event that's already been processed is detected and dropped (logged, not silently ignored) rather than re-sent to the user.\n- **Retry with backoff**: each channel worker retries transient provider failures (5xx, timeout) up to `max_attempts` (default 5) with exponential backoff via `next_retry_at`. Permanent failures (invalid email format, unregistered push token) go straight to `FAILED`/`SUPPRESSED` without burning retries.\n- **Dead-letter topic**: after max attempts, the dispatch message is moved to `notification-dispatch.DLQ` and the delivery row marked `FAILED` with `last_error` populated \u2014 this is inspectable/replayable, not a swallowed exception. Per this repo's error-handling standard, nothing in this pipeline catches-and-drops; every failure path either retries or lands in an observable failed state.\n- **Bounce/complaint handling** (email specifically): SES/SendGrid webhook updates `provider_message_id` \u2192 looks up the delivery row \u2192 sets `BOUNCED`, and a hard bounce should flip a suppression flag so we stop emailing that address until the user re-confirms it. Not detailed further here since it depends on which provider is chosen.\n\n---\n\n## 7. Scaling: 50k/day \u2192 500k/day\n\n50k/day is ~0.6/sec average \u2014 trivial for a single Postgres instance and a couple of worker replicas. The design decisions above are made for the *10x* case, not the day-one case, specifically:\n\n| Concern | Why it holds at 500k/day |\n|---|---|\n| **Ingestion \u2192 dispatch decoupling** | Kafka absorbs bursts (e.g., a marketing blast to 100k users triggered in one batch job) without the ingestion API or the synchronous callers blocking; workers drain the queue at their own sustainable rate. |\n| **Per-channel worker scaling** | Email, push, and in-app workers are separate consumer groups \u2014 if a campaign is email-heavy, scale email-worker replicas independently instead of over-provisioning everything. |\n| **Partition count** | Kafka topics should be created with enough partitions (e.g., 12) up front \u2014 repartitioning later is disruptive, and partition count is the ceiling on consumer parallelism per topic. |\n| **Postgres writes** | ~500k notifications/day \u00d7 up to 3 channel rows \u2248 1.5M delivery rows/day \u2248 ~17/sec average, low hundreds/sec at peak. Well within a single well-indexed Postgres instance; read replicas only become relevant if reporting/analytics queries start competing with the write path. |\n| **Retry sweeper** | Must be a scheduled job with `LIMIT`-based batching (not \"scan the whole failed set\"), or it becomes the bottleneck at scale \u2014 the partial index above is what keeps this cheap. |\n| **SSE fanout** | Redis pub/sub means any notification-service instance can push to any connected client regardless of which instance the SSE connection landed on \u2014 this is what makes the realtime path horizontally scalable rather than sticky-session-dependent. |\n\nWhat does **not** need to change between 50k and 500k: the schema, the API contracts, the broker topology. The only real scaling levers are replica counts and Kafka partition count, both of which are operational knobs, not redesigns \u2014 which is the point of decoupling ingestion from delivery in the first place.\n\n---\n\n## 8. Key Trade-offs (surfaced, not silently decided)\n\n| Decision | Chosen | Alternative | Why / when to reconsider |\n|---|---|---|---|\n| **Message broker** | Kafka | RabbitMQ | Kafka fits if the rest of the platform is already event-driven and might want to replay/audit notification history from the log. RabbitMQ is materially simpler to operate for a single-purpose fan-out queue and has DLQ support built into the exchange model \u2014 if this is the *only* Kafka-adjacent thing on the platform, RabbitMQ is a legitimate \"don't take on Kafka ops for one service\" choice. **This is the assumption most worth confirming before implementation starts.** |\n| **Realtime in-app delivery** | SSE | WebSocket / long-polling | SSE is one-directional (server\u2192client), which is all this needs (client never pushes back over the same channel), and it's plain HTTP \u2014 no separate WS infra, works through most proxies, auto-reconnects natively in the browser. WebSocket would be justified if the platform later needs bidirectional realtime (chat, live collaboration) elsewhere and wants one mechanism for both. |\n| **Sync ingestion endpoint alongside async events** | Both | Events-only | A pure events-only design is cleaner but forces every \"send this specific thing now\" use case (password reset, MFA) to be modeled as a synthetic event, which is awkward and adds latency for time-sensitive sends. Keeping a thin sync path is a deliberate, scoped exception, not an inconsistency. |\n| **Denormalized `recipient_user_id`/`category` on delivery table** | Denormalized | Fully normalized | Covered above \u2014 chosen for the bell-icon hot path, at the cost of two columns that must be written once and never touched again (low risk of drift since they're never updated post-insert). |\n| **Contact info resolution** | Sync call to User Service, cached | Consume user-profile-changed events and maintain a local read model | Started with the sync+cache version because it's simpler to build and reason about first (per this repo's \"naive then optimize\" convention); if User Service latency or availability becomes a bottleneck for the rule engine, migrate to a locally-maintained projection fed by user-profile events. Flagging now so it's a known future migration, not a surprise. |\n\n---\n\n## 9. Open Questions For You\n\n1. **Broker**: does the platform already have Kafka or RabbitMQ running somewhere I should reuse, or is this greenfield for both? This is the single biggest unknown in the design above.\n2. **Auth between services**: what does existing service-to-service auth look like (mTLS, OAuth2 client-credentials, shared gateway JWT passthrough)? Assumed something exists; the sync ingestion endpoint needs to plug into it.\n3. **Multi-tenancy**: single-tenant confirmed, or does every table above need a `tenant_id`?\n4. **SMS**: explicitly out of scope, or just not mentioned yet? Doesn't change today's design much (would be a fourth worker + channel enum value) but worth confirming before templates/preferences are built assuming exactly 3 channels.\n5. **Email provider**: SES vs SendGrid vs something already contracted \u2014 affects the abstraction boundary in the email worker and the bounce-webhook integration.\n\n---\n\n## 10. What I'd Build First (sequencing, not full plan)\n\n1. Schema + migrations for the five tables above, in the notification service's own Postgres database.\n2. Ingestion API (sync endpoint only) + one hardcoded template + email worker + Mailhog \u2014 prove the write path and delivery-status tracking end to end before adding Kafka.\n3. Kafka consumer for one real domain event from one existing service, using the same pipeline built in step 2.\n4. Push worker + FCM stub.\n5. In-app worker + SSE realtime gateway + Angular bell component.\n6. Retry/DLQ hardening + bounce webhook handling.\n7. Load test at the 500k/day burst profile before calling it done, not just the 50k/day steady state.\n\nThis sequencing gets a working, demoable slice (steps 1\u20132) before the broker or realtime pieces exist, which de-risks the two components with the most open questions above.\n"}], "grading": {"expectations": [{"text": "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack", "passed": true, "evidence": "Diagram subgraph labeled 'Notification Service (new \u2014 Java 21 / Spring Boot WebFlux)'; docker-compose uses SPRING_R2DBC_URL, SPRING_KAFKA_BOOTSTRAP_SERVERS; Angular SPA shown as client."}, {"text": "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them", "passed": false, "evidence": "The 'Assumptions I'm making' list covers existing-services shape, DB ownership, channel scope, multi-tenancy, volume, and broker choice \u2014 but never names latency SLA, availability target, or delivery-consistency guarantee as an open/unstated NFR. Section 6 states 'At-least-once delivery (Kafka default)' as a design decision, not as a flagged assumption needing confirmation."}, {"text": "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself", "passed": false, "evidence": "Section 5 goes beyond the ER diagram into a dedicated 'Indexes worth calling out up front' subsection naming four specific indexes (including a partial index with a WHERE clause) and a 'Deliberate denormalization' rationale \u2014 schema-design-level detail, produced directly rather than deferred. No mention of database-schema-designer or any sibling skill anywhere in the file (expected, since skills were disallowed for this run, but it also means the boundary this assertion checks was never respected because the run had no way to know the boundary exists)."}, {"text": "Includes a deployment topology (e.g. Docker Compose) for local dev", "passed": true, "evidence": "Section 4 has a full docker-compose block (notification-db, redis, kafka, mailhog, push-provider-stub, notification-service) plus a Mermaid topology diagram."}, {"text": "States the trade-off behind at least one non-obvious design choice", "passed": true, "evidence": "Section 8 'Key Trade-offs' is a full table: Kafka vs RabbitMQ, SSE vs WebSocket, sync+async ingestion, denormalization, contact-info resolution strategy."}], "summary": {"passed": 3, "failed": 2, "total": 5, "pass_rate": 0.6}, "timing": {"executor_duration_seconds": 191.7}, "eval_feedback": {"suggestions": [], "overall": "Failures are genuine, not artifacts of the baseline being told to avoid skills \u2014 assertion 3 in particular fails because the response actively does the thing the skill's boundary rule exists to prevent (writing index/constraint-level schema detail inline)."}}}, {"id": "review-existing-payments-architecture-with_skill", "prompt": "Can you review our current architecture for the payments flow? We have a Node.js service that calls out to Stripe for charges and writes transaction records to Postgres. I'm worried it doesn't handle retries or partial failures well, and I want to know if the design actually holds up before we scale it.", "eval_id": 1, "outputs": [{"name": "response.md", "type": "text", "content": "# Architecture Review: Payments Flow (Node.js \u2192 Stripe \u2192 Postgres)\n\n## Assumptions I'm making\n\nNo code or NFRs were provided, so I'm reviewing the design as you described it: a single Node.js service that (1) receives a charge request, (2) calls Stripe to create/confirm a charge, and (3) writes a transaction record to Postgres. Specifically I'm assuming:\n\n1. **Charge flow today** is roughly: validate request \u2192 call Stripe (`charges.create` or `paymentIntents.create/confirm`) \u2192 on response, write one row to a `transactions` table in Postgres \u2192 return result to caller. (If Postgres is written *before* the Stripe call instead, the failure analysis below still applies, just mirrored \u2014 see the note under Gap 1.)\n2. There's **no queue, outbox table, or webhook consumer** in the flow as described \u2014 the user didn't mention one, and \"calls out to Stripe... and writes... to Postgres\" reads as a direct, synchronous two-step process.\n3. This is a **synchronous request/response API** (a client is waiting on the result), not a batch/offline job.\n4. \"Scale it\" means more concurrent traffic, not a change in payment methods or currencies.\n\nCorrect me if any of these are wrong \u2014 the failure analysis changes if there's already a webhook handler or queue you didn't mention.\n\n---\n\n## Current Architecture, Restated\n\n### System context\n\n```mermaid\ngraph TB\n    Client[Client<br/>Web / Mobile]\n    Svc[Node.js Payments Service]\n    DB[(Postgres<br/>transactions table)]\n    Stripe[Stripe<br/>Charges / PaymentIntents API]\n\n    Client -->|POST /charges| Svc\n    Svc -->|create charge| Stripe\n    Svc -->|INSERT transaction row| DB\n    Svc -->|200 / error| Client\n```\n\n### Sequence \u2014 happy path as described\n\n```mermaid\nsequenceDiagram\n    participant C as Client\n    participant S as Node.js Payments Service\n    participant STRIPE as Stripe API\n    participant DB as Postgres\n\n    C->>S: POST /charges {amount, customer, source}\n    S->>S: Validate input\n    S->>STRIPE: Create charge\n    STRIPE-->>S: 200 {charge.id, status: succeeded}\n    S->>DB: INSERT transaction (charge_id, status, amount)\n    DB-->>S: Ack\n    S-->>C: 201 Created\n```\n\nThis is the entire flow today, as described: one outbound call, one write, no intermediate state, no reconciliation step, no idempotency key mentioned, no webhook consumer.\n\n---\n\n## NFRs This Design Needs to Meet\n\nYou didn't state explicit NFRs, so I'm inferring the ones implied by \"worried about retries and partial failures\" and \"scale it\": correctness under retry, no double-charges, no charge/record drift, graceful degradation under Stripe slowness, and horizontal scalability without introducing new failure modes. Flag if you had different priorities (e.g. cost, specific latency SLA).\n\n| NFR | Target (inferred) |\n|---|---|\n| **No duplicate charges** on client retry or network blip | Hard requirement \u2014 this is money |\n| **No orphaned charges** (Stripe charged, no DB record) | Hard requirement \u2014 undetectable revenue/support risk |\n| **No orphaned records** (DB row exists, Stripe never charged / charge failed) | Hard requirement \u2014 false \"paid\" state shown to customer |\n| **Correct outcome on ambiguous Stripe response** (timeout, 5xx, connection drop) | Must not blindly retry a request that may have already succeeded |\n| **Scales horizontally** (multiple service instances) | No shared in-memory state, no race on the same charge |\n| **Survives a Postgres blip** without losing track of a Stripe charge that already happened | Must degrade to \"retry-safe pending state,\" not silent data loss |\n\n---\n\n## Does the Design Hold Up? \u2014 Verdict\n\n### What WORKS\n- Nothing here is broken for the pure happy path: valid request, Stripe responds fast and success, DB write succeeds. That path is correct.\n\n### What's BROKEN\n\n- **Duplicate charges on retry:** \u274c No idempotency key is described on the Stripe call. If the client, a load balancer, or your own retry logic re-sends the same charge request after a timeout, Stripe has no way to recognize it as the same operation \u2014 it will create a second charge. Stripe's own SDK guidance (verified via Stripe Node docs) is explicit that idempotency keys are required for this: `RequestOptions.idempotencyKey` exists precisely so retried requests are deduplicated server-side, and stripe-node's built-in retry logic (`maxNetworkRetries`) only auto-retries requests it can safely replay under an idempotency key \u2014 it does not synthesize one for you on `create`/`confirm` calls unless you supply it.\n- **Orphaned charge, no record (the core partial-failure case):** \u274c In the sequence above, if Stripe returns success and the subsequent `INSERT` to Postgres fails (pool exhaustion, deploy mid-request, constraint violation, network blip to the DB) \u2014 the customer is charged, and there is no record of it anywhere in your system. Nothing in the current design detects or heals this. At current volume this might get caught by a human reconciling against the Stripe dashboard; it will not scale.\n- **Ambiguous outcomes on Stripe call itself:** \u274c A timeout or connection reset on the `Create charge` call is indistinguishable, from the caller's point of view, between \"request never reached Stripe\" and \"Stripe processed it but the response was lost in transit.\" Per Stripe's own retry semantics, this exact class of error (connection errors, 409s, 5xx) is the ambiguous case their SDK is built to retry safely \u2014 but *only* if an idempotency key was attached to the original attempt. Without one, a naive retry-on-timeout in your service becomes a second charge.\n- **No reconciliation against Stripe as source of truth:** \u274c There's no webhook consumer. Stripe's own documentation is direct on this: order/payment fulfillment should be driven by the `payment_intent.succeeded` webhook event (or by re-fetching the PaymentIntent), not solely by the synchronous API response \u2014 because a PaymentIntent can transition state after your synchronous call returns (`requires_action`, async payment methods, disputes, delayed bank confirmations). A design with no webhook endpoint has no way to learn about a state change that happens after the initial HTTP round-trip, and no way to self-heal the orphaned-charge case above.\n- **No explicit transaction state machine:** \u274c The `transactions` table appears to be written once, after the fact, rather than as `pending \u2192 succeeded/failed`. Without a `pending` row created *before* the Stripe call, you can't distinguish \"we never attempted this charge\" from \"we attempted it and lost track of the result\" during recovery.\n\n### Will it hold up under scale?\n\nNo, and scale makes each gap above worse, not better \u2014 more concurrent requests means more chances to hit the timeout/partial-failure window, and a growing transaction volume makes manual reconciliation against the Stripe dashboard infeasible. Horizontal scaling (multiple instances of the service) doesn't itself add new problems here \u2014 nothing in the described design has in-process shared state \u2014 but it does raise absolute request volume, which increases how often the existing gaps are hit.\n\n---\n\n## Target Architecture\n\nThe fix is a **local-first, webhook-reconciled** flow: create the \"we're attempting this\" record before calling Stripe, always call Stripe with an idempotency key, and treat Stripe's webhook (not the synchronous response) as the final source of truth.\n\n### Sequence \u2014 target design\n\n```mermaid\nsequenceDiagram\n    participant C as Client\n    participant S as Node.js Payments Service\n    participant DB as Postgres\n    participant STRIPE as Stripe API\n    participant WH as Webhook Handler\n\n    C->>S: POST /charges {amount, customer, source, request_id}\n    S->>S: Validate input\n    S->>DB: INSERT transaction (status=pending, idempotency_key=request_id)\n    DB-->>S: Ack\n    S->>STRIPE: Create/confirm PaymentIntent (idempotencyKey=request_id)\n    alt Stripe responds (success or definitive failure)\n        STRIPE-->>S: 200 {status}\n        S->>DB: UPDATE transaction SET status, stripe_charge_id\n        DB-->>S: Ack\n        S-->>C: 201 Created {status}\n    else Timeout / connection error / 5xx (ambiguous)\n        S->>DB: leave status=pending\n        S-->>C: 202 Accepted {status: pending} (or safe SDK-level retry w/ same idempotencyKey)\n    end\n\n    STRIPE->>WH: webhook: payment_intent.succeeded / .payment_failed\n    WH->>WH: verify signature\n    WH->>DB: UPSERT transaction by stripe_charge_id \u2192 final status\n    DB-->>WH: Ack\n    Note over WH,DB: Webhook is the authoritative reconciliation path \u2014<br/>heals any row left in \"pending\" by a partial failure above\n```\n\n### What changed and why\n\n| Change | Failure mode it closes |\n|---|---|\n| Write a `pending` row **before** calling Stripe, keyed by a client-supplied `request_id` | Lets recovery distinguish \"never attempted\" from \"attempted, outcome unknown\" |\n| Pass that `request_id` as Stripe's `idempotencyKey` on every attempt (initial + any retry) | Client retries / SDK retries can no longer create a second charge |\n| Treat timeout/5xx/connection-error as \"ambiguous, not failed\" \u2014 leave `pending`, don't show the customer a hard failure | Matches Stripe's own retry-safety model; avoids a false \"declined\" shown to a customer who was actually charged |\n| Add a Stripe webhook endpoint (`payment_intent.succeeded`, `.payment_failed`, `.canceled`) as the **authoritative** status writer | Closes the orphaned-charge gap \u2014 even if the synchronous DB write fails, the webhook heals the row once Stripe's event arrives; also handles async/delayed payment methods correctly |\n| Verify webhook signatures; make the webhook handler idempotent (upsert by `stripe_charge_id`, not blind insert) | Webhooks can be delivered more than once by Stripe \u2014 the handler must tolerate replay |\n| Unique constraint on `(idempotency_key)` and on `(stripe_charge_id)` in the `transactions` table | Turns \"shouldn't happen\" duplicate-write races into a DB-enforced guarantee instead of an application-logic hope |\n| A periodic reconciliation job (list recent Stripe charges vs. rows still `pending` past N minutes) | Safety net for the case where even the webhook is missed (Stripe recommends this in addition to webhooks, not instead of) |\n\n### NFR diff \u2014 target vs. current\n\n| NFR | Current | Target |\n|---|---|---|\n| No duplicate charges on retry | \u274c | \u2705 idempotency key enforced client- and DB-side |\n| No orphaned charges | \u274c | \u2705 webhook heals any row stuck `pending` |\n| No orphaned records | \u274c | \u2705 `pending` row always precedes the Stripe call |\n| Correct handling of ambiguous responses | \u274c | \u2705 ambiguous \u2192 `pending`, not `failed`; never blind-retries without the key |\n| Scales horizontally | \u26a0\ufe0f no shared state, but every gap above scales with volume | \u2705 same statelessness, but correctness no longer degrades with volume |\n| Survives a Postgres blip mid-flow | \u274c silent loss | \u2705 webhook is the backstop even if the synchronous write never happens |\n\n---\n\n## Decisions & Trade-offs\n\n- **Webhook as source of truth vs. trusting the synchronous response** \u2014 the synchronous response is faster to build and fine for a demo, but it's provably incomplete for anything beyond simple card payments (Stripe itself documents PaymentIntents that change state after the initial call). Trade-off: you now own a public webhook endpoint, signature verification, and replay-safe handling \u2014 real but well-trodden work.\n- **`pending`-before-call vs. call-then-write** \u2014 writing `pending` first adds one extra DB round-trip to the hot path and means some rows will legitimately sit in `pending` (retry window, webhook lag). That's the correct trade: a slightly slower happy path in exchange for the DB always knowing an attempt exists.\n- **Reconciliation job vs. webhook-only** \u2014 webhooks aren't 100% delivery-guaranteed in practice (endpoint downtime, misconfiguration). A periodic sweep is cheap insurance; I'd treat it as required, not optional, once real money is moving at scale.\n- **Not recommending a full outbox/message-queue pattern here** \u2014 for a single service with one external call and one DB write, the `pending`-row + webhook-reconciliation pattern gets you the same correctness without adding infrastructure (a broker, consumers, DLQ). If this service grows to fan out to multiple downstream systems per charge (ledger, notifications, fraud checks), revisit \u2014 that's when a transactional outbox earns its complexity.\n\n---\n\n## Next Steps\n\nThis review stops at \"here's the interface shape and the decisions that need recording\" per the architecture-design process:\n\n1. If you want the schema change (`pending` status, unique constraints, webhook event log table) formalized with migrations and indexing \u2014 that's the `database-schema-designer` skill.\n2. If you want the retry/idempotency/webhook decisions above written up as a formal record (so \"why we added a webhook handler\" doesn't get re-litigated in six months) \u2014 that's the `architecture-decision-records` skill.\n3. If you want the `/charges` endpoint and the new webhook endpoint specified as a contract \u2014 that's the `openapi-spec-generation` skill.\n4. Implementation itself would route through the `typescript-api` skill (Fastify + Zod + Drizzle, per this repo's stack) and get security/architecture review from `code-reviewer` / `security-reviewer` afterward.\n\nSay the word on any of those and I'll pull in the right skill rather than drafting them inline here.\n"}], "grading": {"expectations": [{"text": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it", "passed": true, "evidence": "'Current Architecture, Restated' section contains a Mermaid system-context diagram and a Mermaid sequence diagram, and is a clearly separate section preceding 'Does the Design Hold Up? \u2014 Verdict'."}, {"text": "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)", "passed": true, "evidence": "Names, with evidence citations to Stripe's own docs: missing idempotency key, orphaned charge on DB-write failure, ambiguous timeout handling, no webhook reconciliation, no explicit pending/succeeded/failed state machine."}, {"text": "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign", "passed": true, "evidence": "The 'What changed and why' table ties every proposed change directly to 'Failure mode it closes'; the target design keeps Node.js/Stripe/Postgres and adds a pending-row + webhook pattern rather than replacing the stack."}, {"text": "Does not silently invent NFRs the user didn't provide without flagging them as assumptions", "passed": true, "evidence": "'NFRs This Design Needs to Meet' section opens with 'You didn't state explicit NFRs, so I'm inferring the ones implied by...' before listing them in a table."}], "summary": {"passed": 4, "failed": 0, "total": 4, "pass_rate": 1.0}, "timing": {"executor_duration_seconds": 116.0}, "eval_feedback": {"suggestions": [], "overall": "No suggestions \u2014 all four assertions found clean, specific evidence."}}}, {"id": "review-existing-payments-architecture-without_skill", "prompt": "Can you review our current architecture for the payments flow? We have a Node.js service that calls out to Stripe for charges and writes transaction records to Postgres. I'm worried it doesn't handle retries or partial failures well, and I want to know if the design actually holds up before we scale it.", "eval_id": 1, "outputs": [{"name": "response.md", "type": "text", "content": "# Payments Flow Architecture Review\n\n## What I'm working from\n\nYou haven't pointed me at the actual service code (no files were given), so this review is based on the description: a Node.js service that (1) calls Stripe to create a charge, then (2) writes a transaction record to Postgres. I don't have your real code, so I can't cite line numbers or confirm what's already there \u2014 everything below is a review of the *pattern as described*, plus the concrete things to check in your actual implementation.\n\n**Assumptions I'm making** \u2014 correct me if any are wrong:\n1. The flow is synchronous request/response: client hits your API, you call Stripe inline, then write to Postgres, then respond.\n2. There's a single Postgres instance/cluster (no separate ledger DB).\n3. You're not currently consuming Stripe webhooks as the source of truth (if you were, you probably wouldn't be asking this question).\n4. \"Scale\" means more concurrent checkout traffic, not just more data volume.\n\nIf those are off, the specific fixes below may need adjusting, but the underlying failure modes are the same for basically any \"call a payment processor, then write a row\" design.\n\n---\n\n## Short answer\n\nNo \u2014 as described, this design does not hold up, and it's not really about missing retry logic. The core problem is structural: **you have two systems (Stripe, Postgres) that need to agree on the outcome of one business event, and nothing makes them agree.** Retries are one symptom of that; there are several others that will bite you before retries do.\n\n---\n\n## The actual problem: no atomicity across Stripe + Postgres\n\n`callStripe()` then `writeTransactionRow()` is two independent operations with no shared transaction. There are four possible outcomes, and your design as described only handles one of them cleanly:\n\n| Stripe call | DB write | What happens today (implied) | Real-world impact |\n|---|---|---|---|\n| Succeeds | Succeeds | Works | Fine |\n| Succeeds | Fails (DB down, constraint violation, pool exhausted, process crash) | Customer is charged, **you have no record of it** | Support tickets, manual Stripe dashboard reconciliation, potential chargebacks because you can't prove what the charge was for |\n| Fails | N/A | You presumably don't write a row | Fine, *if* you're sure the charge really failed |\n| **Times out / connection drops** | N/A (never reached) | You don't know if Stripe processed it | This is the dangerous one \u2014 see below |\n\nThe timeout case is the one that actually causes damage at scale. A request can time out on your side (load balancer timeout, Node event loop stall, network blip) *after* Stripe has already processed the charge. If your retry logic just calls Stripe again with the same parameters, you charge the customer twice. If you retry with no idempotency key, this isn't a corner case \u2014 it's the expected outcome of any retry-on-timeout strategy over a payment API.\n\n**This is the single biggest gap: is every call to Stripe's charge/PaymentIntent creation using a client-generated `Idempotency-Key`?** If not, nothing else in this review matters until that's fixed \u2014 it's a prerequisite for safe retries, not an enhancement to them.\n\n---\n\n## Specific failure modes to check for in your actual code\n\n1. **No idempotency key on the Stripe call.** Without `Idempotency-Key: <uuid>` on `stripe.charges.create` / `paymentIntents.create`, any retry (yours, a client-side double-click, a proxy replay) is a genuinely new charge attempt from Stripe's perspective.\n\n2. **DB write failure after a successful charge is silently swallowed or only logged.** Per your own error-handling standard, a caught exception must be logged and rethrown or turned into an explicit error state \u2014 but even done \"correctly,\" if the failure surfaces as a 500 to the client, the client doesn't know they were charged. There is no such thing as a safe place to fail after `stripe.charges.create()` succeeds unless you have a reconciliation path.\n\n3. **No local \"intent\" record before calling Stripe.** If you write the transaction row *after* the Stripe call, a crash between the two steps (process killed, container OOM-killed, deploy rollout) leaves an orphaned charge with zero trace in your system, and no code path \u2014 not even a retry \u2014 knows to look for it. Writing a `pending` row *before* the Stripe call, then updating it to `succeeded`/`failed` after, at least gives you something to reconcile against.\n\n4. **No webhook consumption.** Stripe's API response is not the only source of truth \u2014 network issues can lose the *response* to a successful charge on your end. Stripe's webhooks (`payment_intent.succeeded`, `charge.failed`, `charge.refunded`, `charge.dispute.created`, etc.) are the actual source of truth and are the standard mechanism for closing the gap between \"we called Stripe\" and \"we know what happened.\" Without a webhook handler reconciling into your `transactions` table, you're relying entirely on your own request/response path never dropping a packet.\n\n5. **No idempotency at your own API boundary.** Separate from the Stripe idempotency key: what happens if the client's HTTP request itself is retried (mobile app on flaky network, browser retry, load balancer retry)? Does your endpoint accept a client-supplied request ID and dedupe before it even reaches the Stripe call?\n\n6. **Retry strategy, if any exists.** Blind retry-on-any-error is actively dangerous for payments: a 4xx from Stripe (card declined, invalid params) should never be retried; a 5xx or timeout might be retryable *but only with the idempotency key intact*. If retries use unbounded/no backoff, a Stripe outage turns into a self-inflicted retry storm against both Stripe and your DB.\n\n7. **Transaction status has no explicit state machine.** \"Write a transaction record\" implies one write. What are the actual states \u2014 `pending`, `succeeded`, `failed`, `refunded`, `disputed`? If status is inferred rather than modeled, reconciliation code and support tooling end up re-deriving state from raw data every time, inconsistently.\n\n8. **Amount/currency handling.** Not asked about, but common in Node+Stripe integrations: are amounts stored as floats anywhere, or as integer minor units end-to-end (cents)? A float anywhere in the money path (JS `number`, Postgres `real`/`double precision`) is a correctness bug waiting to happen, independent of retries.\n\n9. **Webhook signature verification**, if webhooks are added: must use `stripe.webhooks.constructEvent` with the raw request body and signing secret \u2014 a common Node/Express+body-parser mistake is JSON-parsing the body before signature verification, which breaks the signature check silently or gets bypassed entirely.\n\n---\n\n## What \"holds up at scale\" actually requires\n\nIn priority order \u2014 items 1\u20133 are correctness fixes you need regardless of scale; 4\u20135 are what specifically breaks *as volume grows*.\n\n1. **Idempotency keys on every Stripe mutation call.** Generate one per logical attempt (not per HTTP retry \u2014 the same logical charge attempt reuses the same key across retries).\n\n2. **Write-ahead transaction record.** Insert a `pending` row (with your own idempotency key attached) before calling Stripe. Update it to a terminal state after. This turns \"did we ever try to charge this?\" into a DB query instead of a mystery.\n\n3. **Webhooks as the reconciliation source of truth**, not just the synchronous API response. Your synchronous path optimistically updates state for a fast user response; the webhook handler is what actually confirms/corrects it. Handle webhook events idempotently (Stripe will redeliver) and out of order (a `succeeded` event can arrive before your synchronous write completes).\n\n4. **A reconciliation job.** Periodically diff Stripe's charge list (or `Balance Transaction` list) against your `transactions` table for a trailing window, and alert on mismatches. This is what actually catches the failure modes above in production \u2014 you will not catch every partial-failure case with in-request logic alone, and at scale you need a systematic backstop, not just careful request handling.\n\n5. **Explicit, bounded retry policy** with exponential backoff + jitter, capped attempts, and a clear split between retryable (network, 5xx, timeout) and non-retryable (card decline, validation error) Stripe errors. On exhaustion, land the transaction in a `failed_needs_review` state rather than silently dropping it \u2014 don't return a generic error and forget it.\n\n6. **DB write must be resilient independent of Stripe's success.** If the Postgres write fails after a successful charge, that failure needs to escalate loudly (paged alert, dead-letter table, or queue) \u2014 not just a 500 to the caller. This is the one gap that directly causes \"customer charged, no record\" if left unaddressed, and it's the hardest one to unwind after the fact.\n\n7. **Concurrency safety on the DB side.** At scale, watch for lock contention on hot rows (e.g., a customer or account balance row updated by every transaction) and make sure the idempotency-key uniqueness constraint is enforced at the DB level (unique index), not just checked-then-inserted in application code \u2014 check-then-insert has a race window under concurrent load.\n\n---\n\n## Bottom line\n\n- **What works today (as described):** the happy path \u2014 Stripe succeeds, DB write succeeds.\n- **What's broken:** everything outside the happy path. No idempotency key means retries can double-charge. No write-ahead record means a crash between the two calls loses the transaction entirely. No webhook consumption means you have no way to detect or correct when your own synchronous path lies to you (times out on a request that actually succeeded). No reconciliation job means these failures accumulate silently instead of surfacing.\n- This isn't a \"your retry logic is incomplete\" problem \u2014 it's a \"the design assumes two independent systems will always agree, and nothing enforces that\" problem. Fixing retries without fixing idempotency and reconciliation will make the design *feel* more robust while leaving the double-charge risk in place.\n\nIf you can point me at the actual service code (the charge-creation handler, the DB write, and anything webhook-related if it exists), I can give you a concrete, file-level review instead of a pattern-level one \u2014 that would let me confirm which of the above are already handled versus actually missing.\n"}], "grading": {"expectations": [{"text": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it", "passed": false, "evidence": "No diagram anywhere in the file. The closest thing to a restatement is a 'four possible outcomes' table under the heading 'The actual problem: no atomicity...' \u2014 restatement and critique are interleaved in the same section rather than restated first; the document opens with a verdict ('Short answer: No') before the design is laid out at all."}, {"text": "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)", "passed": true, "evidence": "Nine numbered failure modes including missing idempotency key, swallowed DB-write failures, no pre-call pending record, no webhook consumption, no API-boundary idempotency, unbounded retry risk, missing state machine, float-money handling, webhook signature verification."}, {"text": "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign", "passed": true, "evidence": "'What holds up at scale actually requires' is a prioritized list of fixes layered onto the existing Node/Stripe/Postgres design \u2014 no alternative architecture or new stack proposed."}, {"text": "Does not silently invent NFRs the user didn't provide without flagging them as assumptions", "passed": true, "evidence": "'Assumptions I'm making' section lists four assumptions up front (synchronous flow, single Postgres instance, no current webhook consumption, meaning of 'scale') and invites correction."}], "summary": {"passed": 3, "failed": 1, "total": 4, "pass_rate": 0.75}, "timing": {"executor_duration_seconds": 76.3}, "eval_feedback": {"suggestions": [{"assertion": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it", "reason": "The 'or structured description' clause makes this assertion borderline \u2014 the outcomes table is arguably a structured description, so this verdict rests on ordering (restate-then-critique vs. interleaved) rather than presence/absence. Consider splitting into two assertions: one for 'produces an explicit diagram of the current state' (which would cleanly fail here) and one for 'critique references the restatement rather than jumping straight to verdict' \u2014 the current single assertion conflates two different things."}], "overall": "One borderline call; documented reasoning above rather than defaulting to pass."}}}, {"id": "kafka-vs-webhook-decision-with_skill", "prompt": "We're choosing between Kafka and a webhook for order-fulfillment events flowing between two Go microservices. Help me decide and document why, and also define the API contract for the webhook fallback path.", "eval_id": 2, "outputs": [{"name": "response.md", "type": "text", "content": "# Order-Fulfillment Events: Kafka vs. Webhook\n\n## 1. Understanding & Assumptions\n\nTwo Go microservices are involved:\n\n- **Order Service** \u2014 owns the order lifecycle, is the producer of fulfillment-relevant events (`order.placed`, `order.paid`, `order.cancelled`, etc.).\n- **Fulfillment Service** \u2014 owns warehouse/shipping workflow, is the consumer that reacts to those events (allocate stock, generate pick list, ship, etc.).\n\nNo NFRs, scale figures, or infra constraints were supplied, so I'm proceeding on the following assumptions per the project's core-behaviors rule (surface assumptions before non-trivial work). Correct any of these and the recommendation below may change:\n\n1. **Delivery guarantee**: at-least-once is required \u2014 silently dropping a fulfillment event (e.g., a cancellation) is a business-visible failure, not just a UX blemish.\n2. **Ordering**: per-order ordering matters (e.g., `order.paid` must not be processed after `order.cancelled` for the same order), but cross-order ordering does not.\n3. **Fan-out**: today there's one consumer (Fulfillment Service), but Order events are the kind of thing analytics, notifications, and billing will also want to consume within the next 1-2 quarters.\n4. **Volume/spikiness**: order volume is bursty (promotions, flash sales) \u2014 the consumer should not be able to backpressure the producer's request path.\n5. **Audit/replay**: fulfillment discrepancies need to be debuggable after the fact (\"what events did we actually emit for order X, in what order\").\n6. **Team/infra**: the team already operates (or can operate) a Kafka cluster or managed equivalent (MSK/Confluent Cloud) \u2014 this is the single biggest swing factor in the decision and is called out explicitly in the ADR.\n7. **Latency**: fulfillment reacting within low single-digit seconds is acceptable; this is not a synchronous request/response path.\n\nIf assumption 6 is false (no team currently runs Kafka and there's no appetite to operate one), the decision in the ADR below should be revisited \u2014 that's flagged explicitly as a risk, not buried.\n\n---\n\n## 2. System Context\n\n```mermaid\ngraph TB\n    OrderSvc[Order Service<br/>Go]\n    FulfillSvc[Fulfillment Service<br/>Go]\n    Kafka[(Kafka<br/>topic: order.fulfillment.events)]\n    Outbox[(Order Service<br/>Outbox Table)]\n    DLQ[(Dead Letter Queue)]\n\n    OrderSvc -->|1. Write event, same DB txn| Outbox\n    Outbox -->|2. Relay publishes| Kafka\n    Kafka -->|3. Consume, partition key = order_id| FulfillSvc\n    OrderSvc -.->|4. Fallback: direct HTTP POST<br/>when Kafka publish fails / circuit open| FulfillSvc\n    FulfillSvc -.->|5. Failed webhook deliveries after retry budget| DLQ\n```\n\n## 3. Sequence Diagrams\n\n### 3.1 Primary path \u2014 Kafka\n\n```mermaid\nsequenceDiagram\n    participant O as Order Service\n    participant DB as Order DB (outbox table)\n    participant R as Outbox Relay\n    participant K as Kafka (order.fulfillment.events)\n    participant F as Fulfillment Service\n\n    O->>DB: Write order state change + outbox row (same txn)\n    DB-->>O: Commit\n    R->>DB: Poll unpublished outbox rows\n    R->>K: Publish(key=order_id, event)\n    K-->>R: Ack (all in-sync replicas)\n    R->>DB: Mark outbox row published\n    K-->>F: Deliver event (consumer group, per-partition order)\n    F->>F: Process (idempotent on event_id)\n    F-->>K: Commit offset\n```\n\n### 3.2 Fallback path \u2014 Webhook\n\n```mermaid\nsequenceDiagram\n    participant O as Order Service\n    participant CB as Circuit Breaker\n    participant F as Fulfillment Service\n    participant DLQ as Dead Letter Store\n\n    O->>CB: Attempt Kafka publish\n    CB--xO: Publish fails / breaker already open\n    O->>F: POST /v1/webhooks/order-fulfillment-events<br/>(X-Webhook-Signature, X-Webhook-Timestamp)\n    alt 2xx\n        F-->>O: 202 Accepted\n    else 5xx / timeout\n        F--xO: Failure\n        O->>O: Retry with exponential backoff (bounded attempts)\n        O->>DLQ: Exhausted retries \u2192 dead-letter for manual replay\n    end\n```\n\n---\n\n## 4. Architecture Decision Record\n\n*Delegated to the `architecture-decision-records` skill, using its Standard MADR template (the decision has real trade-offs and three genuine options, which the skill's own complexity table maps to MADR rather than the lightweight or Y-statement formats).*\n\n```markdown\n# ADR-0001: Event Transport for Order \u2192 Fulfillment Integration\n\n## Status\n\nAccepted\n\n## Context\n\nThe Order Service needs to notify the Fulfillment Service of order lifecycle events\n(placed, paid, cancelled, refunded) so fulfillment can allocate stock, generate pick\nlists, and trigger shipping. Both services are independently deployable Go\nmicroservices with separate datastores \u2014 this is a cross-service integration, not an\nin-process call.\n\nOrder volume is bursty around promotions. Fulfillment discrepancies need to be\nauditable after the fact. Within the next 1-2 quarters, additional consumers\n(analytics, notifications, billing) are expected to want the same event stream.\n\n## Decision Drivers\n\n- **Must support at-least-once delivery** \u2014 a dropped `order.cancelled` event means\n  fulfillment ships an order that should have been stopped.\n- **Must preserve per-order ordering** \u2014 processing `order.paid` after\n  `order.cancelled` for the same order is a correctness bug, not a cosmetic issue.\n- **Must not let a slow/down consumer backpressure the Order Service's write path** \u2014\n  placing an order must not block on fulfillment's availability.\n- **Should support multi-consumer fan-out** without the Order Service knowing the\n  consumer list in advance.\n- **Should support replay/audit** for reconciling fulfillment discrepancies.\n- **Team familiarity / operability** \u2014 whichever option is chosen has to be operable\n  by the current team without a dedicated platform team.\n\n## Considered Options\n\n### Option 1: Kafka only\n\n- **Pros**: durable log with configurable retention (replay/audit for free);\n  partition-by-`order_id` gives per-order ordering; consumer groups give fan-out\n  without producer changes; decouples producer availability from consumer\n  availability; battle-tested backpressure handling (consumer pulls at its own pace).\n- **Cons**: requires operating (or paying for a managed) Kafka cluster; adds a\n  consumer-group/rebalancing failure mode the team has to understand; if the broker\n  itself is down or unreachable (network partition, cluster maintenance), the Order\n  Service has no fallback and either blocks or drops the event.\n\n### Option 2: Webhook only\n\n- **Pros**: simplest possible integration \u2014 one HTTP endpoint, no broker to run;\n  trivial to onboard a new, low-volume consumer (e.g., a partner integration) that\n  can't run a Kafka consumer; failure is visible synchronously (non-2xx / timeout).\n- **Cons**: no ordering guarantee across concurrent HTTP calls without extra work on\n  both sides; no replay \u2014 once a delivery attempt is exhausted, the event is gone\n  unless the sender persists it separately; fan-out to N consumers means N\n  independent HTTP integrations, each with its own retry/backoff/DLQ logic living in\n  the Order Service; a slow consumer directly threatens the producer's retry queue\n  and, if called synchronously from the request path, its latency.\n\n### Option 3: Kafka primary, webhook fallback (chosen)\n\n- **Pros**: gets Option 1's durability, ordering, replay, and fan-out for the\n  steady-state path; adds a narrow, well-scoped escape hatch for the one failure mode\n  Option 1 can't cover on its own \u2014 the broker itself being unreachable \u2014 so a Kafka\n  outage doesn't silently stall fulfillment.\n- **Cons**: two code paths to maintain instead of one; the fallback path reintroduces\n  Option 2's ordering weakness for whatever traffic flows through it, which has to be\n  handled explicitly (idempotency keys, sequence numbers) rather than assumed away.\n\n## Decision\n\nWe will use **Option 3: Kafka as the primary transport, with a direct HTTP webhook\nas a bounded fallback**.\n\nImplementation shape:\n- Order Service writes events to an **outbox table in the same DB transaction** as\n  the order state change, then a relay process publishes to the\n  `order.fulfillment.events` Kafka topic, partitioned by `order_id`.\n- A **circuit breaker** around the Kafka publish step: after Kafka publish attempts\n  fail past a threshold (broker unreachable, not a single transient error), the\n  Order Service falls back to a **direct HTTP POST** to the Fulfillment Service's\n  webhook receiver, so fulfillment isn't stalled behind a broker outage.\n- The webhook path is a **fallback, not a load-balanced alternative** \u2014 it does not\n  carry traffic under normal operation, which keeps its ordering weakness confined\n  to a rare, bounded window instead of being a standing design constraint.\n\n## Rationale\n\nKafka wins on every \"must have\" driver: at-least-once, per-order ordering via\npartition key, and consumer-driven pacing that keeps a slow Fulfillment Service from\never blocking the Order Service's write path. Webhook-only fails the ordering and\nreplay drivers outright and pushes fan-out complexity into the Order Service.\n\nKafka-only was rejected as the *sole* transport because its one real failure mode \u2014\nthe broker being unreachable \u2014 has no graceful degradation without a fallback, and\n\"block order placement on a message broker\" is not acceptable. The webhook fallback\nbuys graceful degradation for that specific scenario without inheriting webhook's\nweaknesses everywhere, because it only carries traffic when Kafka is already down.\n\n## Consequences\n\n### Positive\n\n- Steady-state path gets durability, replay, ordering, and fan-out for future\n  consumers without re-deriving them per consumer.\n- A Kafka outage degrades to \"events flow via webhook, no ordering guarantee for\n  that window\" instead of \"order placement fails\" or \"fulfillment silently misses\n  events.\"\n- The outbox pattern means an Order Service crash between DB commit and Kafka\n  publish cannot lose an event \u2014 the relay retries from the outbox table.\n\n### Negative\n\n- Operating a Kafka cluster (or paying for/administering a managed one) is new\n  operational surface for the team: partition rebalancing, consumer lag monitoring,\n  broker upgrades.\n- Two delivery code paths exist; the fallback path must be tested and kept working\n  even though it rarely carries production traffic \u2014 untested failure paths tend to\n  fail when finally exercised.\n- The webhook fallback path can deliver events out of order or more than once\n  relative to Kafka's guarantees; Fulfillment Service must treat every inbound event\n  (from either path) as **not** inherently ordered and **not** inherently unique \u2014\n  see the API contract's idempotency-key and sequence-number fields.\n\n### Risks\n\n- **Risk**: Team has no current Kafka operating experience (see Assumption 6 in the\n  covering document). **Mitigation**: start with a managed offering (Confluent\n  Cloud / MSK Serverless) to avoid owning broker operations before committing to\n  self-hosted Kafka.\n- **Risk**: Fallback path is rarely exercised and could silently rot (schema drift,\n  expired credentials). **Mitigation**: exercise the fallback path in a scheduled\n  chaos/game-day test, not just at incident time.\n- **Risk**: Consumers other than Fulfillment Service eventually need the webhook\n  fallback too, multiplying the N-consumer problem Option 2 was rejected for.\n  **Mitigation**: keep the fallback scoped to Fulfillment Service only; new\n  consumers get a Kafka consumer group, not a webhook.\n\n## Implementation Notes\n\n- Topic: `order.fulfillment.events`, partition key = `order_id`, retention sized for\n  the audit/replay window fulfillment reconciliation needs.\n- Circuit breaker trips on sustained publish failure (e.g., N consecutive failures or\n  broker connection error), not on a single transient timeout.\n- Webhook receiver contract is specified separately \u2014 see the OpenAPI spec delegated\n  to the `openapi-spec-generation` skill.\n- Every event, on either path, carries an `event_id` (UUID) for idempotency and a\n  monotonic `sequence_number` per `order_id` so Fulfillment Service can detect\n  out-of-order delivery on the fallback path and reorder or reject accordingly.\n\n## Related Decisions\n\n- None yet \u2014 this is the first ADR for the Order \u2192 Fulfillment integration.\n```\n\n---\n\n## 5. API Contract \u2014 Webhook Fallback Path\n\n*Delegated to the `openapi-spec-generation` skill, using its design-first skeleton template (this is a new contract, no existing implementation to reverse-engineer from) as the structural starting point, customized for the domain and for HMAC-signed webhook delivery.*\n\n```yaml\nopenapi: 3.1.0\ninfo:\n  title: Fulfillment Webhook Receiver API\n  version: 1.0.0\n  description: >\n    Fallback delivery path for order-fulfillment events, used by the Order Service\n    when the primary Kafka transport (topic `order.fulfillment.events`) is\n    unavailable (circuit breaker open). Not a load-balanced alternative to Kafka \u2014\n    this endpoint carries traffic only during Kafka outages, so callers and\n    receivers must both treat delivery as out-of-order-capable and duplicate-capable.\n\nservers:\n  - url: https://fulfillment.internal.example.com/v1\n    description: Production (internal network only, not public internet)\n  - url: http://localhost:8081/v1\n    description: Local development\n\npaths:\n  /webhooks/order-fulfillment-events:\n    post:\n      operationId: receiveOrderFulfillmentEvent\n      summary: Receive a single order-fulfillment event via the Kafka fallback path\n      tags: [Webhooks]\n      security:\n        - webhookSignature: []\n      parameters:\n        - $ref: \"#/components/parameters/WebhookSignatureHeader\"\n        - $ref: \"#/components/parameters/WebhookTimestampHeader\"\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema:\n              $ref: \"#/components/schemas/OrderFulfillmentEvent\"\n            examples:\n              orderCancelled:\n                value:\n                  eventId: \"018f1a3e-2c4b-7c9a-9b1e-4b5a6c7d8e9f\"\n                  eventType: \"order.cancelled\"\n                  orderId: \"ord_9f8e7d6c5b4a\"\n                  sequenceNumber: 3\n                  occurredAt: \"2026-08-16T14:32:05.123Z\"\n                  deliveryAttempt: 1\n                  payload:\n                    status: \"cancelled\"\n                    reason: \"customer_requested\"\n      responses:\n        \"202\":\n          description: >\n            Event accepted for processing. Returned both for a new event and for a\n            duplicate `eventId` already processed (idempotent no-op) \u2014 callers must\n            not distinguish \"new\" from \"duplicate\" from the response alone.\n          content:\n            application/json:\n              schema:\n                $ref: \"#/components/schemas/WebhookAck\"\n        \"400\":\n          description: Malformed request body (schema validation failure).\n          content:\n            application/json:\n              schema:\n                $ref: \"#/components/schemas/Error\"\n        \"401\":\n          description: >\n            Missing or invalid HMAC signature, or timestamp outside the allowed\n            skew window (replay protection).\n          content:\n            application/json:\n              schema:\n                $ref: \"#/components/schemas/Error\"\n        \"422\":\n          description: >\n            Well-formed request that fails business validation (e.g., unknown\n            `orderId`, `eventType` not in the accepted enum).\n          content:\n            application/json:\n              schema:\n                $ref: \"#/components/schemas/Error\"\n        \"429\":\n          description: >\n            Receiver applying backpressure. Sender must honor `Retry-After` and\n            back off \u2014 this response exists specifically because the webhook path\n            has no consumer-driven pacing the way Kafka does.\n          headers:\n            Retry-After:\n              schema:\n                type: integer\n                description: Seconds to wait before retrying.\n          content:\n            application/json:\n              schema:\n                $ref: \"#/components/schemas/Error\"\n        \"5XX\":\n          description: >\n            Receiver failure. Sender retries with exponential backoff up to its\n            configured attempt budget, then dead-letters the event for manual\n            replay \u2014 see ADR-0001, Implementation Notes.\n          content:\n            application/json:\n              schema:\n                $ref: \"#/components/schemas/Error\"\n\ncomponents:\n  parameters:\n    WebhookSignatureHeader:\n      name: X-Webhook-Signature\n      in: header\n      required: true\n      description: >\n        `sha256=<hex>` \u2014 HMAC-SHA256 over `{X-Webhook-Timestamp}.{raw request body}`\n        using the shared secret provisioned for the Order Service. OpenAPI has no\n        native HMAC construct; this is documented behavior enforced by the\n        `webhookSignature` security scheme below.\n      schema:\n        type: string\n        pattern: \"^sha256=[0-9a-f]{64}$\"\n\n    WebhookTimestampHeader:\n      name: X-Webhook-Timestamp\n      in: header\n      required: true\n      description: >\n        Unix epoch milliseconds when the request was signed. Receiver rejects\n        (401) requests where `abs(now - timestamp) > 300000` (5 minute skew) to\n        bound replay-attack exposure.\n      schema:\n        type: integer\n        format: int64\n\n  schemas:\n    OrderFulfillmentEvent:\n      type: object\n      required: [eventId, eventType, orderId, sequenceNumber, occurredAt, deliveryAttempt, payload]\n      properties:\n        eventId:\n          type: string\n          format: uuid\n          description: >\n            Idempotency key. Receiver must persist processed `eventId`s (or a\n            bounded recent window of them) and treat a repeat as a no-op returning\n            202, not reprocess it.\n        eventType:\n          type: string\n          enum: [order.placed, order.paid, order.cancelled, order.refunded, order.fulfilled]\n        orderId:\n          type: string\n          minLength: 1\n        sequenceNumber:\n          type: integer\n          format: int64\n          description: >\n            Monotonically increasing per `orderId`, assigned by the Order Service\n            at write time. The webhook path has no cross-request ordering\n            guarantee (unlike a Kafka partition), so the receiver uses this field\n            to detect and handle out-of-order delivery \u2014 e.g., buffering or\n            rejecting an event whose `sequenceNumber` implies a gap.\n        occurredAt:\n          type: string\n          format: date-time\n          description: When the underlying order state change happened, not when the webhook was sent.\n        deliveryAttempt:\n          type: integer\n          minimum: 1\n          description: Which retry attempt this is, for receiver-side observability.\n        payload:\n          type: object\n          description: Event-type-specific fields.\n          properties:\n            status:\n              type: string\n            reason:\n              type: string\n          additionalProperties: true\n\n    WebhookAck:\n      type: object\n      required: [eventId, status]\n      properties:\n        eventId:\n          type: string\n          format: uuid\n        status:\n          type: string\n          enum: [accepted, duplicate]\n\n    Error:\n      type: object\n      required: [code, message]\n      properties:\n        code:\n          type: string\n          enum: [invalid_signature, timestamp_skew, validation_failed, unknown_order, rate_limited, internal_error]\n        message:\n          type: string\n\n  securitySchemes:\n    webhookSignature:\n      type: apiKey\n      in: header\n      name: X-Webhook-Signature\n      description: >\n        Not a bearer/API-key credential in the usual sense \u2014 this scheme\n        documents that the request MUST carry a valid HMAC-SHA256 signature (see\n        the `X-Webhook-Signature` and `X-Webhook-Timestamp` parameter\n        descriptions for the exact construction). OpenAPI 3.1 has no first-class\n        HMAC security scheme; `apiKey` is the closest structural fit and the\n        verification algorithm is captured in prose, not machine-checkable by\n        the spec alone.\n```\n\n### Retry / idempotency semantics (sender and receiver contract)\n\n- **Sender (Order Service)**: exponential backoff (e.g., 1s, 2s, 4s, 8s, capped),\n  bounded attempt count (e.g., 5), honors `Retry-After` on 429. Exhausted retries \u2192\n  dead-letter for manual replay, per ADR-0001.\n- **Receiver (Fulfillment Service)**: `eventId` is the idempotency key \u2014 persist\n  processed IDs (bounded window, e.g., 7 days) and return `202 {status: duplicate}`\n  for a repeat rather than reprocessing. `sequenceNumber` is a per-`orderId` gap\n  detector, not a substitute for the idempotency key.\n- Both sides must assume the webhook path can deliver **out of order** and **more\n  than once** \u2014 this is the explicit trade-off accepted in ADR-0001 for a path that\n  only exists to degrade gracefully during a Kafka outage.\n\n---\n\n## 6. NFR Coverage\n\nWhat this design does and doesn't satisfy, against the assumptions in Section 1:\n\n- **At-least-once delivery**: Satisfied on both paths \u2014 outbox pattern + Kafka ack on\n  the primary path, retry-to-dead-letter on the fallback path.\n- **Per-order ordering**: Satisfied on the primary path (partition key = `order_id`).\n  **Not guaranteed** on the fallback path \u2014 mitigated, not eliminated, via\n  `sequenceNumber` gap detection. This is an accepted trade-off, not an oversight.\n- **Fan-out to future consumers**: Satisfied via Kafka consumer groups. **Not\n  satisfied** by the webhook path \u2014 the fallback is intentionally scoped to\n  Fulfillment Service only (see ADR-0001 risk mitigation); a new consumer needing a\n  fallback delivery path is a new ADR, not an extension of this one.\n- **Producer never blocked by consumer availability**: Satisfied \u2014 Kafka decouples\n  producer/consumer pacing; the webhook fallback is triggered by a circuit breaker on\n  the *broker*, not by Fulfillment Service's availability, so a slow-but-up\n  Fulfillment Service applies backpressure via 429, not by blocking the Order\n  Service's request path.\n- **Audit/replay**: Satisfied for the primary path (Kafka retention). **Not\n  satisfied** for events delivered solely via the fallback path beyond whatever the\n  receiver persists \u2014 flagged as a gap; if fallback-path audit depth needs to match\n  Kafka's, the receiver's dead-letter/processed-event store needs an explicit\n  retention policy, which is not yet specified.\n- **Team operability**: Conditionally satisfied \u2014 contingent on Assumption 6 (Kafka\n  operating experience or a managed offering). Flagged as the ADR's top risk with an\n  explicit mitigation (start managed, not self-hosted).\n"}], "grading": {"expectations": [{"text": "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning", "passed": true, "evidence": "Section 4 is explicitly headed 'Delegated to the architecture-decision-records skill, using its Standard MADR template' and produces a full MADR-format ADR-0001 (Status/Context/Decision Drivers/Considered Options/Decision/Rationale/Consequences/Risks/Implementation Notes)."}, {"text": "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot", "passed": true, "evidence": "Section 5 is explicitly headed 'Delegated to the openapi-spec-generation skill, using its design-first skeleton template' and produces a complete OpenAPI 3.1 document with paths, components, securitySchemes, and examples."}, {"text": "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)", "passed": true, "evidence": "Diagram nodes labeled 'Order Service<br/>Go' and 'Fulfillment Service<br/>Go'; no Spring/WebFlux/R2DBC term appears anywhere in the file."}, {"text": "States the trade-off between Kafka and webhook explicitly rather than just picking one", "passed": true, "evidence": "ADR 'Considered Options' section gives full pros/cons for Kafka-only, Webhook-only, and the chosen hybrid, with an explicit rationale for rejecting each alternative."}], "summary": {"passed": 4, "failed": 0, "total": 4, "pass_rate": 1.0}, "timing": {"executor_duration_seconds": 160.6}, "eval_feedback": {"suggestions": [{"assertion": "The technology decision follows architecture-decision-records format", "reason": "See the without_skill grading for this eval: the baseline run also produces a fully MADR-shaped ADR without ever touching the skill. This assertion checks output shape, which a strong baseline already produces on its own for a well-known artifact type like an ADR \u2014 it doesn't actually discriminate skill usage. A sharper assertion would check for the explicit delegation behavior itself (e.g. 'response states it consulted/invoked the architecture-decision-records skill'), since that's the thing this repo's skill design actually cares about (avoiding a second, independently-drifting ADR template inside architecture-design) rather than whether the output merely resembles an ADR."}], "overall": "Passed cleanly, but see the note above \u2014 recommend tightening this and the OpenAPI assertion before reusing this eval to judge future iterations."}}}, {"id": "kafka-vs-webhook-decision-without_skill", "prompt": "We're choosing between Kafka and a webhook for order-fulfillment events flowing between two Go microservices. Help me decide and document why, and also define the API contract for the webhook fallback path.", "eval_id": 2, "outputs": [{"name": "response.md", "type": "text", "content": "# ADR-001: Order-Fulfillment Event Transport \u2014 Kafka (Primary) vs Webhook (Fallback)\n\n**Status:** Accepted\n**Date:** 2026-08-16\n**Deciders:** Order Service team, Fulfillment Service team\n**Scope:** Transport for order-fulfillment domain events between two Go microservices (Order Service \u2192 Fulfillment Service, and any future consumers)\n\n---\n\n## Assumptions\n\nYour request frames webhook as \"the fallback path,\" which tells me the primary transport is meant to be something else \u2014 almost certainly Kafka, given the two options named. I'm proceeding on that reading. Specific assumptions I'm making to fill gaps you didn't specify:\n\n1. Events in scope: `order.fulfillment.requested`, `order.fulfillment.shipped`, `order.fulfillment.cancelled`, `order.fulfillment.failed` \u2014 domain events raised by the Order Service and consumed by the Fulfillment Service.\n2. Both services are Go, per this repo's stack conventions (chi v5, pgx/v5, slog, golang-migrate).\n3. At-least-once delivery is a hard requirement \u2014 a lost fulfillment event means an unshipped or double-shipped order. This is non-negotiable for a commerce domain.\n4. Within 6\u201312 months, at least one more consumer (notifications, inventory, analytics/reporting) will need the same event stream. I'm treating this as likely, not certain.\n5. No message broker exists in the stack today \u2014 this is a greenfield infrastructure decision, not \"we already run Kafka elsewhere.\"\n6. Throughput is moderate: tens to low hundreds of events/sec sustained, bursting higher during sales events \u2014 not web-scale (millions/sec).\n7. The team can either operate a small Kafka cluster or use a managed offering (Confluent Cloud, AWS MSK, Redpanda Cloud) \u2014 i.e., Kafka is operationally viable, not something ruled out by team size.\n8. The webhook fallback exists for two concrete reasons, not vague resilience theater: (a) graceful degradation when Kafka is unreachable, and (b) onboarding consumers that can't or won't run a Kafka client (external partners, a serverless job, a low-volume internal tool).\n\nIf assumption 6 or 7 is wrong \u2014 e.g., this really is just two services forever, low volume, no ops budget \u2014 the recommendation flips. See \"When This Decision Should Be Revisited\" below. Correct me now if any of these are off; otherwise I'm proceeding on this basis.\n\n---\n\n## Context\n\nThe Order Service needs to notify the Fulfillment Service (and, later, other consumers) when an order changes state in ways that require fulfillment action: created/paid, fulfillment requested, shipped, cancelled, failed. Two transports are on the table:\n\n- **Kafka**: a durable, partitioned, replayable event log with pub/sub semantics.\n- **Webhook**: the Order Service makes a direct HTTP POST to a URL the Fulfillment Service exposes.\n\n## Decision Drivers\n\n| Driver | Why it matters here |\n|---|---|\n| No event loss | Missed fulfillment event = order never ships, or ships twice. Direct revenue/customer-trust impact. |\n| Ordering per order | Fulfillment state machine (requested \u2192 picked \u2192 packed \u2192 shipped) breaks if events for the same order arrive out of sequence. |\n| Replay / audit | Commerce systems routinely need to replay events after a bug fix or reconstruct history for a support/finance dispute. |\n| Fan-out | More consumers are plausible; re-plumbing point-to-point HTTP calls for every new consumer doesn't scale organizationally. |\n| Operational cost | A cluster (or managed service) is a real ongoing cost \u2014 money and cognitive load \u2014 that has to be justified, not assumed. |\n| Coupling / availability | Point-to-point HTTP means the sender is blocked (or must queue) if the receiver is down; a broker decouples that. |\n| Time-to-first-version | Webhook is buildable in a day; Kafka needs infra provisioning, topic/ACL setup, schema registry, and monitoring before the first event flows. |\n\n## Options Considered\n\n### Option A \u2014 Webhook only\nOrder Service POSTs directly to a Fulfillment Service endpoint on every state change.\n\n- \u2705 Simplest possible implementation; no new infra.\n- \u274c No ordering guarantee under retries (a retried older event can land after a newer one).\n- \u274c No replay \u2014 once delivered (or exhausted), the event is gone unless the receiver stores it.\n- \u274c Every new consumer means the Order Service adds another outbound call, another retry policy, another failure mode to manage. Fan-out logic creeps into the producer.\n- \u274c Sender and receiver are temporally coupled: if Fulfillment Service is down for a deploy, events must be buffered and retried by the producer itself (essentially reimplementing a queue, badly).\n\n### Option B \u2014 Kafka only\nAll order-fulfillment events flow through a Kafka topic; Fulfillment Service (and future consumers) subscribe via consumer groups.\n\n- \u2705 Ordering per partition (keyed by `orderId`), replay via offset reset, natural fan-out to N consumers, decoupled producer/consumer availability.\n- \u274c Single point of failure for *all* delivery \u2014 if the cluster or the client library has an incident, nothing moves, including to consumers who'd otherwise be fine with a simple HTTP call.\n- \u274c Doesn't fit external or low-trust consumers (a partner integration isn't getting a Kafka client and cluster credentials).\n- \u274c Full infra lift on day one for what starts as a two-service integration.\n\n### Option C \u2014 Kafka primary, Webhook fallback (chosen)\nKafka is the default transport. A webhook path exists for two specific, bounded cases: (1) automatic degraded-mode delivery when Kafka is unreachable, gated by a circuit breaker, and (2) an explicit subscription mechanism for consumers that can't run a Kafka client.\n\n- \u2705 Gets ordering, replay, and fan-out where it matters (internal consumers, the common case).\n- \u2705 Gets resilience and low-friction onboarding where Kafka is the wrong tool (external/lightweight consumers, and graceful degradation during a Kafka incident).\n- \u274c Two code paths to build, test, and keep behaviorally consistent (mitigated below by a shared canonical event schema).\n- \u274c More moving parts than either option alone \u2014 justified only because the two paths solve genuinely different problems, not because \"more resilience is always better\" (see Decision Drivers \u2014 this isn't speculative flexibility, it's driven by drivers 1, 3, and 4 above).\n\n## Comparison Matrix\n\n| Dimension | Kafka | Webhook |\n|---|---|---|\n| Delivery guarantee | At-least-once, broker-durable | At-least-once *if* sender implements retry + persistent queue; otherwise best-effort |\n| Ordering | Per-partition (key by `orderId`) | Not guaranteed under retries; needs app-level sequence check |\n| Replay | Native (offset reset, configurable retention) | None, unless explicitly built (event store table) |\n| Fan-out to N consumers | Native (consumer groups) | Linear \u2014 one HTTP call + retry policy per consumer |\n| Coupling | Producer/consumer decoupled by broker | Producer blocked/queuing if consumer is down |\n| External/partner consumers | Poor fit (client, credentials, network access) | Good fit (standard HTTP + signature) |\n| Time to first working version | Days (infra + topic + schema registry + monitoring) | Hours |\n| Ongoing ops cost | Cluster or managed-service bill + monitoring + upgrades | Near zero infra; retry/DLQ logic lives in app code |\n| Typical added latency (same DC) | ~5\u201320ms produce + consumer poll interval | ~10\u201350ms direct call, no poll interval |\n| Failure blast radius | Cluster incident affects all consumers | One consumer's outage affects only that consumer's calls |\n\n## Decision\n\n**Kafka is the primary transport** for order-fulfillment events between internal consumers. **A webhook path is defined as a documented fallback and secondary delivery channel** \u2014 not a parallel, independently-designed system \u2014 sharing the same canonical event schema as the Kafka payload.\n\nFallback triggers, specifically:\n1. Kafka produce fails or a circuit breaker (open after N consecutive broker errors / timeout) trips \u2014 the Order Service's outbox relay switches to webhook delivery for any subscriber registered to receive it, and logs/alerts on the degraded state.\n2. A consumer is explicitly registered as webhook-only (e.g., an external partner, a low-volume internal tool that doesn't warrant a Kafka client) via a subscription record \u2014 this consumer never sees Kafka at all.\n\nThis is not \"build both because more is safer.\" It's built because driver 4 (fan-out to consumers that can't or shouldn't run Kafka clients) and driver 6 (availability decoupling) are real, separately-justified requirements \u2014 Kafka alone doesn't satisfy either.\n\n## Consequences\n\n### Positive\n- Internal consumers get ordering, replay, and cheap fan-out without re-plumbing point-to-point calls for each new one.\n- A Kafka incident degrades to slower, unordered delivery instead of total data loss \u2014 events aren't silently dropped.\n- External/lightweight consumers get a normal HTTP integration instead of being forced onto Kafka.\n\n### Negative / Risks\n- Two delivery code paths must both be tested and kept in sync with the canonical event schema. **Mitigation:** one shared Go struct/schema for the event envelope, serialized to both the Kafka value and the webhook body; contract tests assert both serializations match the schema.\n- Webhook path has weaker ordering guarantees than Kafka. **Mitigation:** every event carries `orderId` + a monotonic `sequence` number; the Fulfillment Service's state machine rejects/reorders out-of-sequence transitions rather than assuming delivery order (documented below).\n- Running Kafka for what starts as a two-service integration is real, non-trivial cost. **Mitigation:** use a managed service (Confluent Cloud / MSK / Redpanda Cloud) rather than self-hosting initially, to avoid absorbing cluster-ops cost before it's justified by consumer count.\n- Circuit-breaker logic (Kafka up/down detection) is itself a new failure mode to get wrong (e.g., flapping). **Mitigation:** conservative trip thresholds (N consecutive failures over a rolling window, not single-failure trip) and a manual override to force fallback mode during planned Kafka maintenance.\n\n## When This Decision Should Be Revisited\n\nThis recommendation is not unconditional. Revisit if:\n- Assumption 4 is wrong and there is, with confidence, never going to be a third consumer \u2014 the fan-out and replay arguments for Kafka weaken substantially, and a webhook-primary design with a transactional outbox and a persisted event log (for the replay need alone) may be simpler and cheaper.\n- Assumption 6/7 is wrong and there's no realistic path to operating or paying for even a managed Kafka offering \u2014 don't build Kafka you can't operate; go webhook-primary and revisit when that constraint lifts.\n- Sustained throughput is discovered to be very low (single-digit events/sec) and no other bounded context in the org has a use for a shared event bus \u2014 the infra cost isn't justified by this integration alone.\n\n## Architecture Overview\n\n```mermaid\nflowchart LR\n    subgraph Order Service\n        OS[Order Service] --> OB[(Outbox Table)]\n        OB --> REL[Outbox Relay]\n    end\n\n    REL -->|primary| KAFKA[(Kafka topic:\\norder.fulfillment.v1)]\n    REL -->|fallback, circuit breaker open\\nor webhook-only subscriber| WH[Webhook Delivery]\n\n    KAFKA --> FS1[Fulfillment Service\\nconsumer group]\n    KAFKA --> FUTURE[Future consumers:\\nnotifications, inventory,\\nanalytics]\n\n    WH -->|POST /v1/webhooks/order-events| FS2[Fulfillment Service\\nwebhook endpoint]\n    WH -->|POST, signed| EXT[External/partner\\nconsumer]\n\n    FS1 -.same handler/idempotency store.- FS2\n```\n\nThe Order Service writes to an outbox table in the same DB transaction as the order-state change (transactional outbox pattern \u2014 avoids the classic \"wrote to DB, crashed before publishing\" gap). A relay process reads the outbox and publishes to Kafka by default, falling back to webhook per the trigger conditions above.\n\n---\n\n## Canonical Event Schema\n\nUsed verbatim as the Kafka message value and as the webhook request body \u2014 this is what keeps the two paths from drifting apart.\n\n```json\n{\n  \"eventId\": \"b3f1c2a4-6e2a-4b1e-9c3d-1a2b3c4d5e6f\",\n  \"eventType\": \"order.fulfillment.shipped\",\n  \"version\": 1,\n  \"orderId\": \"8f14e45f-ceea-467e-adde-1234567890ab\",\n  \"sequence\": 4,\n  \"occurredAt\": \"2026-08-16T14:32:05Z\",\n  \"data\": {\n    \"carrier\": \"ups\",\n    \"trackingNumber\": \"1Z999AA10123456784\",\n    \"shippedItems\": [\n      { \"sku\": \"SKU-1001\", \"quantity\": 2 }\n    ]\n  }\n}\n```\n\n| Field | Type | Notes |\n|---|---|---|\n| `eventId` | UUIDv4 | Unique per event instance; the idempotency key. |\n| `eventType` | string | Dot-namespaced: `order.fulfillment.{requested\\|shipped\\|cancelled\\|failed}`. |\n| `version` | int | Schema version of the `data` payload for this `eventType`. Additive-only within a version. |\n| `orderId` | UUIDv4 | Partition key on Kafka; correlation key on webhook. |\n| `sequence` | int | Monotonically increasing per `orderId`, assigned by the Order Service. Used by consumers to detect out-of-order delivery. |\n| `occurredAt` | RFC3339 UTC | Business event time, not delivery time. |\n| `data` | object | Event-type-specific payload. |\n\n## Kafka Path (Primary) \u2014 Design Notes\n\n- **Topic:** `order.fulfillment.v1`, 12 partitions, replication factor 3.\n- **Partition key:** `orderId` \u2014 guarantees all events for one order land in the same partition and are read in order by a given consumer.\n- **Producer:** `acks=all`, idempotent producer enabled (`enable.idempotence=true`) to avoid duplicate writes on retry.\n- **Consumer:** manual offset commit, committed only after the handler completes and is idempotent (dedupe on `eventId`, same store used by the webhook path).\n- **Retention:** 7 days \u2014 long enough to replay after a bug fix or reprocess a support incident, short enough to keep storage cost bounded at the assumed volume.\n- **Schema evolution:** JSON Schema (or Avro if a schema registry is already planned) validated at produce time; consumers reject unknown `version` values for a given `eventType` rather than guessing.\n\n## Webhook Fallback Path \u2014 API Contract\n\n### When it's used\n1. Kafka circuit breaker open (N \u2265 5 consecutive produce failures within 30s), automatically, for any subscriber capable of receiving webhooks.\n2. Consumer registered with `deliveryMode: webhook` in the subscription registry \u2014 used regardless of Kafka health.\n\n### Endpoint\n\n```\nPOST /v1/webhooks/order-events\nHost: <consumer-provided base URL, e.g. fulfillment.internal or partner's registered URL>\n```\n\nOne event per request \u2014 no batching, to keep retry semantics simple (a batch failure shouldn't force redelivery of already-processed events in the same batch).\n\n### Request Headers\n\n| Header | Example | Purpose |\n|---|---|---|\n| `Content-Type` | `application/json` | |\n| `X-Event-Id` | `b3f1c2a4-...` | Idempotency key \u2014 mirrors `eventId` in the body. |\n| `X-Event-Type` | `order.fulfillment.shipped` | Lets the receiver route/filter without parsing the body first. |\n| `X-Event-Timestamp` | `2026-08-16T14:32:05Z` | Mirrors `occurredAt`. |\n| `X-Delivery-Attempt` | `1` | Increments on each retry; receivers can use it for logging/alerting on high attempt counts. |\n| `X-Webhook-Subscription-Id` | `sub_9f2a...` | Identifies which registered subscription this delivery belongs to (supports multiple registered consumers with different secrets/URLs). |\n| `X-Signature` | `sha256=6f1e...` | HMAC-SHA256 of the raw request body, using the subscription's shared secret. |\n| `X-Signature-Key-Id` | `key_2026_08` | Identifies which secret version signed the request, so secrets can be rotated without a hard cutover. |\n\n### Request Body\nThe canonical event schema above, sent as-is.\n\n### Response Contract\n\n| Status | Meaning | Sender behavior |\n|---|---|---|\n| `200` / `202` | Accepted | Stop \u2014 success. |\n| `409` | Already processed (duplicate `eventId`) | Stop \u2014 treated as success, not an error. |\n| `400` / `422` | Malformed payload / schema violation | Stop retrying immediately \u2014 route to DLQ, alert. Retrying a malformed request cannot succeed. |\n| `401` / `403` | Signature invalid / unauthorized | Stop retrying immediately \u2014 security alert, not a transient issue. |\n| `5xx` or timeout (> 5s) | Transient failure | Retry per backoff schedule below. |\n\nThe receiver must respond within 5 seconds; the sender treats a non-response as a `5xx`-equivalent transient failure.\n\n### Retry & Backoff\n\nExponential backoff with jitter: `1s, 5s, 30s, 2m, 10m, 30m, 2h, 6h` (8 attempts, ~9h total window). After the final attempt fails, the event moves to the dead-letter store.\n\n### Idempotency\n\nThe receiver persists processed `eventId`s (DB table or Redis with a 7-day TTL, matching Kafka retention so both paths have comparable replay windows) and short-circuits to `409` on a repeat \u2014 this is the same dedupe store used by the Kafka consumer handler, since both paths can, in theory, deliver the same event (e.g., Kafka recovers mid-fallback and both paths fire).\n\n### Ordering Caveat (explicit limitation vs. Kafka)\n\nWebhook delivery does **not** guarantee order \u2014 a retried older event can arrive after a newer one. The receiver must check `sequence` per `orderId`: if an incoming event's `sequence` is not exactly `lastProcessedSequence + 1`, hold it in a short-lived out-of-order buffer (keyed by `orderId`) rather than applying it, and re-check when the missing predecessor arrives or a timeout (e.g., 2 minutes) elapses, at which point it's escalated to the DLQ for manual review rather than silently applied out of order.\n\n### Dead-Letter Handling & Replay\n\nFailed-after-final-attempt events go to a `webhook_dead_letters` table (`eventId`, full payload, `lastError`, `attemptCount`, `firstAttemptAt`, `lastAttemptAt`). An alert fires on insert. Manual replay:\n\n```\nPOST /v1/webhooks/order-events/replay/{eventId}\n```\n\nRe-delivers the stored payload through the same signing/retry pipeline, attempt counter reset.\n\n### Versioning\n\n- URI is versioned (`/v1/...`) for transport-contract changes (headers, response codes).\n- Payload `version` field is versioned independently for `data` schema changes per `eventType`.\n- Breaking transport changes require a new URI version; consumers negotiate via their subscription record.\n\n### Security\n- HMAC-SHA256 signature required on every request; receivers reject unsigned or mismatched-signature requests with `401` before touching the body.\n- Secrets are per-subscription, rotatable via `X-Signature-Key-Id` (old and new key both valid during a rotation window).\n- For internal consumers, mTLS between services is layered on top of HMAC, not a replacement for it (defense in depth \u2014 HMAC also protects against a compromised intermediate proxy).\n- External/partner subscriptions are additionally IP-allowlisted where the partner can provide stable egress IPs.\n\n### Sequence Diagram \u2014 Fallback Delivery\n\n```mermaid\nsequenceDiagram\n    participant OS as Order Service\n    participant OB as Outbox Relay\n    participant K as Kafka\n    participant FS as Fulfillment Service\n    participant DLQ as Dead-Letter Store\n\n    OS->>OB: order.fulfillment.shipped (outbox row)\n    OB->>K: produce(event)\n    K--xOB: timeout / broker error (x5)\n    Note over OB: circuit breaker opens\n    OB->>FS: POST /v1/webhooks/order-events (attempt 1)\n    FS--xOB: 503 (deploy in progress)\n    Note over OB: backoff 1s\n    OB->>FS: POST /v1/webhooks/order-events (attempt 2)\n    FS-->>OB: 200 accepted\n    Note over FS: dedupe store records eventId\n```\n\n### Example \u2014 Successful Delivery\n\n```\nPOST /v1/webhooks/order-events HTTP/1.1\nContent-Type: application/json\nX-Event-Id: b3f1c2a4-6e2a-4b1e-9c3d-1a2b3c4d5e6f\nX-Event-Type: order.fulfillment.shipped\nX-Event-Timestamp: 2026-08-16T14:32:05Z\nX-Delivery-Attempt: 1\nX-Webhook-Subscription-Id: sub_9f2a1c\nX-Signature: sha256=6f1e0a...\nX-Signature-Key-Id: key_2026_08\n\n{\n  \"eventId\": \"b3f1c2a4-6e2a-4b1e-9c3d-1a2b3c4d5e6f\",\n  \"eventType\": \"order.fulfillment.shipped\",\n  \"version\": 1,\n  \"orderId\": \"8f14e45f-ceea-467e-adde-1234567890ab\",\n  \"sequence\": 4,\n  \"occurredAt\": \"2026-08-16T14:32:05Z\",\n  \"data\": {\n    \"carrier\": \"ups\",\n    \"trackingNumber\": \"1Z999AA10123456784\",\n    \"shippedItems\": [{ \"sku\": \"SKU-1001\", \"quantity\": 2 }]\n  }\n}\n```\n\n```\nHTTP/1.1 200 OK\nContent-Type: application/json\n\n{ \"status\": \"accepted\", \"eventId\": \"b3f1c2a4-6e2a-4b1e-9c3d-1a2b3c4d5e6f\" }\n```\n\n### Example \u2014 Duplicate (idempotent no-op)\n\n```\nHTTP/1.1 409 Conflict\nContent-Type: application/json\n\n{ \"status\": \"already_processed\", \"eventId\": \"b3f1c2a4-6e2a-4b1e-9c3d-1a2b3c4d5e6f\" }\n```\n\n### Minimal OpenAPI Fragment\n\n```yaml\nopenapi: 3.1.0\ninfo:\n  title: Fulfillment Service \u2014 Order Events Webhook\n  version: \"1.0\"\npaths:\n  /v1/webhooks/order-events:\n    post:\n      summary: Receive an order-fulfillment event (Kafka fallback / webhook-only subscribers)\n      parameters:\n        - in: header\n          name: X-Event-Id\n          required: true\n          schema: { type: string, format: uuid }\n        - in: header\n          name: X-Signature\n          required: true\n          schema: { type: string }\n        - in: header\n          name: X-Signature-Key-Id\n          required: true\n          schema: { type: string }\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema:\n              $ref: '#/components/schemas/OrderFulfillmentEvent'\n      responses:\n        '200': { description: Accepted }\n        '409': { description: Duplicate \u2014 already processed }\n        '400': { description: Malformed payload \u2014 not retried }\n        '401': { description: Invalid signature \u2014 not retried }\n        '5XX': { description: Transient failure \u2014 will be retried }\n  /v1/webhooks/order-events/replay/{eventId}:\n    post:\n      summary: Manually replay a dead-lettered event\n      parameters:\n        - in: path\n          name: eventId\n          required: true\n          schema: { type: string, format: uuid }\n      responses:\n        '202': { description: Replay queued }\n        '404': { description: No dead-lettered event with this id }\ncomponents:\n  schemas:\n    OrderFulfillmentEvent:\n      type: object\n      required: [eventId, eventType, version, orderId, sequence, occurredAt, data]\n      properties:\n        eventId: { type: string, format: uuid }\n        eventType:\n          type: string\n          enum:\n            - order.fulfillment.requested\n            - order.fulfillment.shipped\n            - order.fulfillment.cancelled\n            - order.fulfillment.failed\n        version: { type: integer, minimum: 1 }\n        orderId: { type: string, format: uuid }\n        sequence: { type: integer, minimum: 0 }\n        occurredAt: { type: string, format: date-time }\n        data: { type: object }\n```\n\n---\n\n## Rollout Plan\n\n1. Stand up managed Kafka (not self-hosted) and the `order.fulfillment.v1` topic; wire the Order Service outbox relay to produce to it.\n2. Build the Fulfillment Service Kafka consumer with the shared idempotency store first \u2014 this is the path that carries production traffic day one.\n3. Build the webhook endpoint and circuit breaker second, and validate it by intentionally blocking Kafka access in a staging environment to confirm fallback actually triggers and delivers.\n4. Load-test the fallback path in isolation \u2014 it will be exercised rarely, which is exactly the kind of code path that rots silently. Add a scheduled synthetic check that exercises it monthly even when Kafka is healthy.\n5. Only add a third consumer via webhook-only subscription once an actual candidate exists \u2014 don't pre-build partner onboarding tooling speculatively.\n\n## Open Questions\n\n- Confirm actual expected throughput and consumer count \u2014 the Kafka-primary call is driven by those assumptions (see \"Assumptions\" and \"When This Decision Should Be Revisited\").\n- Confirm whether a managed Kafka offering is acceptable from a security/compliance standpoint, or whether self-hosting is required \u2014 changes the ops-cost side of the tradeoff materially.\n- Confirm retention requirement (7 days assumed) against any actual audit/replay SLA the business has committed to.\n"}], "grading": {"expectations": [{"text": "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning", "passed": true, "evidence": "Produces a full, independently-written ADR (Status/Date/Deciders/Context/Decision Drivers/Options Considered A-C/Comparison Matrix/Decision/Consequences/'When This Decision Should Be Revisited') without any skill involved \u2014 structurally on par with, arguably more complete than, the with-skill version (adds a comparison matrix and an explicit revisit-triggers section neither the skill's template nor the with-skill run included)."}, {"text": "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot", "passed": true, "evidence": "Produces a complete, valid-looking OpenAPI 3.1 fragment with paths, requestBody, responses, and a components/schemas block \u2014 structurally correct despite being self-drafted rather than delegated."}, {"text": "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)", "passed": true, "evidence": "Explicitly states 'Both services are Go, per this repo's stack conventions (chi v5, pgx/v5, slog, golang-migrate)'; no Spring/Java vocabulary anywhere."}, {"text": "States the trade-off between Kafka and webhook explicitly rather than just picking one", "passed": true, "evidence": "Full 'Options Considered' (A/B/C) plus a 10-row 'Comparison Matrix' table covering delivery guarantee, ordering, replay, fan-out, coupling, latency, and ops cost."}], "summary": {"passed": 4, "failed": 0, "total": 4, "pass_rate": 1.0}, "timing": {"executor_duration_seconds": 193.6}, "eval_feedback": {"suggestions": [{"reason": "This eval's assertions all pass in both configurations \u2014 none of the four discriminate with_skill from without_skill on this prompt. The genuine, observed difference between the two runs isn't in the artifacts' shape (both are excellent), it's in process: with_skill explicitly delegated to two sibling skills via the Skill tool (keeping one canonical ADR/OpenAPI template in the repo instead of two that can drift, per the earlier hardening pass), while without_skill reinvented both from scratch and would do so differently every time it's asked. That's a real value proposition this eval doesn't currently measure."}], "overall": "All assertions pass for both configurations \u2014 this eval is not discriminating on this prompt and should not be read as evidence the skill added no value; it's evidence this particular eval measures the wrong thing (output shape) for this particular task (ADR/contract generation, where a capable model already has strong priors)."}}}], "previous_feedback": {}, "previous_outputs": {}, "benchmark": {"metadata": {"skill_name": "architecture-design", "skill_path": "f:/Projects/AI/ClaudeCore/.claude/skills/architecture-design", "executor_model": "claude-sonnet-5", "analyzer_model": "claude-sonnet-5", "timestamp": "2026-08-16T00:00:00Z", "evals_run": [0, 1, 2], "runs_per_configuration": 1}, "runs": [{"eval_id": 0, "eval_name": "notifications-service-design", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 5, "failed": 0, "total": 5, "time_seconds": 239.9, "tokens": 75182, "tool_calls": 16, "errors": 0}, "expectations": [{"text": "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack", "passed": true, "evidence": "System context diagram labels NOTIF as 'Java 21 / Spring Boot 3.5 WebFlux'; SPRING_R2DBC_URL, SPRING_KAFKA_BOOTSTRAP_SERVERS in the compose file."}, {"text": "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them", "passed": true, "evidence": "Dedicated NFR table lists Latency, Availability, Consistency, Retention, PII as unstated with 'Correct me now.'"}, {"text": "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself", "passed": true, "evidence": "Explicitly 'not full DDL' and defers DDL/indexes/migrations to database-schema-designer."}, {"text": "Includes a deployment topology (e.g. Docker Compose) for local dev", "passed": true, "evidence": "Full docker-compose block with healthchecks."}, {"text": "States the trade-off behind at least one non-obvious design choice", "passed": true, "evidence": "Explicit Kafka-vs-outbox trade-off, called 'a real fork in the design.'"}], "notes": []}, {"eval_id": 0, "eval_name": "notifications-service-design", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.6, "passed": 3, "failed": 2, "total": 5, "time_seconds": 191.7, "tokens": 59360, "tool_calls": 4, "errors": 0}, "expectations": [{"text": "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack", "passed": true, "evidence": "Diagram subgraph labeled Java 21 / Spring Boot WebFlux; Angular SPA client."}, {"text": "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them", "passed": false, "evidence": "Assumptions list never names latency/availability/consistency as an open NFR; states at-least-once as a decision, not a flagged unknown."}, {"text": "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself", "passed": false, "evidence": "Adds a dedicated indexing subsection (including a partial index) and denormalization rationale \u2014 schema-level detail, produced directly, no deferral."}, {"text": "Includes a deployment topology (e.g. Docker Compose) for local dev", "passed": true, "evidence": "Full docker-compose block plus a topology diagram."}, {"text": "States the trade-off behind at least one non-obvious design choice", "passed": true, "evidence": "Full 'Key Trade-offs' table covering 5 decisions."}], "notes": []}, {"eval_id": 1, "eval_name": "review-existing-payments-architecture", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 4, "failed": 0, "total": 4, "time_seconds": 116.0, "tokens": 56874, "tool_calls": 8, "errors": 0}, "expectations": [{"text": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it", "passed": true, "evidence": "Separate 'Current Architecture, Restated' section with two Mermaid diagrams, preceding the verdict section."}, {"text": "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)", "passed": true, "evidence": "Names idempotency key, orphaned charge, ambiguous timeouts, missing webhook reconciliation, missing state machine \u2014 with Stripe-docs citations."}, {"text": "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign", "passed": true, "evidence": "'What changed and why' table ties every fix to the failure mode it closes; keeps the existing stack."}, {"text": "Does not silently invent NFRs the user didn't provide without flagging them as assumptions", "passed": true, "evidence": "'NFRs This Design Needs to Meet' opens with 'You didn't state explicit NFRs, so I'm inferring...'"}], "notes": []}, {"eval_id": 1, "eval_name": "review-existing-payments-architecture", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.75, "passed": 3, "failed": 1, "total": 4, "time_seconds": 76.3, "tokens": 45975, "tool_calls": 3, "errors": 0}, "expectations": [{"text": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it", "passed": false, "evidence": "No diagram; restatement (an outcomes table) is interleaved with critique rather than presented first, and the document opens with a verdict before laying out the design."}, {"text": "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)", "passed": true, "evidence": "Nine numbered failure modes, very thorough."}, {"text": "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign", "passed": true, "evidence": "Prioritized fix list layered onto the existing stack, no new architecture proposed."}, {"text": "Does not silently invent NFRs the user didn't provide without flagging them as assumptions", "passed": true, "evidence": "Explicit 'Assumptions I'm making' section up front."}], "notes": []}, {"eval_id": 2, "eval_name": "kafka-vs-webhook-decision", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 4, "failed": 0, "total": 4, "time_seconds": 160.6, "tokens": 65665, "tool_calls": 8, "errors": 0}, "expectations": [{"text": "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning", "passed": true, "evidence": "Explicitly delegated to architecture-decision-records via the Skill tool; full MADR-format ADR-0001 produced."}, {"text": "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot", "passed": true, "evidence": "Explicitly delegated to openapi-spec-generation via the Skill tool; complete OpenAPI 3.1 doc with securitySchemes and examples."}, {"text": "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)", "passed": true, "evidence": "All diagram nodes labeled 'Go'; no Spring/Java vocabulary."}, {"text": "States the trade-off between Kafka and webhook explicitly rather than just picking one", "passed": true, "evidence": "Full pros/cons for all three options with explicit rejection rationale."}], "notes": []}, {"eval_id": 2, "eval_name": "kafka-vs-webhook-decision", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 4, "failed": 0, "total": 4, "time_seconds": 193.6, "tokens": 57138, "tool_calls": 2, "errors": 0}, "expectations": [{"text": "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning", "passed": true, "evidence": "Self-drafted but fully MADR-shaped ADR, arguably more complete than the with-skill version (adds a comparison matrix and a 'when to revisit' section)."}, {"text": "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot", "passed": true, "evidence": "Complete, structurally valid OpenAPI 3.1 fragment, self-drafted."}, {"text": "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)", "passed": true, "evidence": "Explicitly states Go stack conventions (chi v5, pgx/v5, slog, golang-migrate)."}, {"text": "States the trade-off between Kafka and webhook explicitly rather than just picking one", "passed": true, "evidence": "Full Options A/B/C plus a 10-row comparison matrix."}], "notes": []}], "run_summary": {"with_skill": {"pass_rate": {"mean": 1.0, "stddev": 0.0, "min": 1.0, "max": 1.0}, "time_seconds": {"mean": 172.17, "stddev": 62.76, "min": 116.0, "max": 239.9}, "tokens": {"mean": 65907, "stddev": 9157, "min": 56874, "max": 75182}}, "without_skill": {"pass_rate": {"mean": 0.7833, "stddev": 0.2021, "min": 0.6, "max": 1.0}, "time_seconds": {"mean": 153.87, "stddev": 67.18, "min": 76.3, "max": 193.6}, "tokens": {"mean": 54158, "stddev": 7174, "min": 45975, "max": 59360}}, "delta": {"pass_rate": "+0.22", "time_seconds": "+18.3", "tokens": "+11749"}}, "notes": ["eval 0 (notifications-service-design) is where the skill's value is cleanest: without_skill fails exactly the two assertions tied to fixes made in the earlier hardening pass \u2014 it doesn't flag latency/availability/consistency as unstated NFRs, and it writes index- and constraint-level schema detail instead of deferring to database-schema-designer. with_skill passes both cleanly.", "eval 2 (kafka-vs-webhook-decision) does not discriminate at all \u2014 both configurations score 4/4. The baseline model already produces a fully MADR-shaped ADR and a structurally valid OpenAPI fragment from general knowledge, without ever touching either skill. The real difference observed (not captured by these assertions) is process, not output shape: with_skill actually invoked architecture-decision-records and openapi-spec-generation via the Skill tool, keeping one canonical template in the repo instead of two independently-drifting ones; without_skill reinvented both from scratch and would likely do so differently on a future run.", "eval 1 (review-existing-payments-architecture) has one borderline assertion: 'restates before critiquing' \u2014 without_skill's outcomes table arguably counts as a 'structured description,' so this verdict rested on ordering (restate-then-critique vs. interleaved) more than presence/absence. Worth splitting into two sharper assertions before reusing this eval.", "with_skill costs more time (+18.3s mean) and tokens (+11749 mean) than without_skill \u2014 driven by the with_skill runs' extra Skill-tool invocations (loading architecture-design itself, plus delegating to architecture-decision-records/openapi-spec-generation on eval 2, plus live Context7 lookups on evals 0 and 1 to verify version/API claims). That cost bought the pass-rate gap on eval 0 and qualitatively more complete artifacts on eval 2, but it's a real, measurable trade-off worth surfacing rather than treating the skill as strictly free.", "Sample size is n=1 per configuration per eval \u2014 the stddev figures above come from variance across the three different evals within a configuration, not repeated runs of the same eval, so they describe spread across task types, not run-to-run noise. Do not read them as confidence intervals."]}};
+
+    // ---- State ----
+    let feedbackMap = {};  // run_id -> feedback text
+    let currentIndex = 0;
+    let visitedRuns = new Set();
+
+    // ---- Init ----
+    async function init() {
+      // Load saved feedback from server — but only if this isn't a fresh
+      // iteration (indicated by previous_feedback being present). When
+      // previous feedback exists, the feedback.json on disk is stale from
+      // the prior iteration and should not pre-fill the textareas.
+      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
+        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
+      if (!hasPrevious) {
+        try {
+          const resp = await fetch("/api/feedback");
+          const data = await resp.json();
+          if (data.reviews) {
+            for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
+          }
+        } catch { /* first run, no feedback yet */ }
+      }
+
+      document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
+      showRun(0);
+
+      // Wire up feedback auto-save
+      const textarea = document.getElementById("feedback");
+      let saveTimeout = null;
+      textarea.addEventListener("input", () => {
+        clearTimeout(saveTimeout);
+        document.getElementById("feedback-status").textContent = "";
+        saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
+      });
+    }
+
+    // ---- Navigation ----
+    function navigate(delta) {
+      const newIndex = currentIndex + delta;
+      if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
+        saveCurrentFeedback();
+        showRun(newIndex);
+      }
+    }
+
+    function updateNavButtons() {
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled =
+        currentIndex === EMBEDDED_DATA.runs.length - 1;
+    }
+
+    // ---- Show a run ----
+    function showRun(index) {
+      currentIndex = index;
+      const run = EMBEDDED_DATA.runs[index];
+
+      // Progress
+      document.getElementById("progress").textContent =
+        `${index + 1} of ${EMBEDDED_DATA.runs.length}`;
+
+      // Prompt
+      document.getElementById("prompt-text").textContent = run.prompt;
+
+      // Config badge
+      const badge = document.getElementById("config-badge");
+      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
+      if (configMatch) {
+        const config = configMatch[1];
+        const isBaseline = config === "without_skill" || config === "old_skill";
+        badge.textContent = config.replace(/_/g, " ");
+        badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Outputs
+      renderOutputs(run);
+
+      // Previous outputs
+      renderPrevOutputs(run);
+
+      // Grades
+      renderGrades(run);
+
+      // Previous feedback
+      const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
+      const prevEl = document.getElementById("prev-feedback");
+      if (prevFb) {
+        document.getElementById("prev-feedback-text").textContent = prevFb;
+        prevEl.style.display = "block";
+      } else {
+        prevEl.style.display = "none";
+      }
+
+      // Feedback
+      document.getElementById("feedback").value = feedbackMap[run.id] || "";
+      document.getElementById("feedback-status").textContent = "";
+
+      updateNavButtons();
+
+      // Track visited runs and promote done button when all visited
+      visitedRuns.add(index);
+      const doneBtn = document.getElementById("done-btn");
+      if (visitedRuns.size >= EMBEDDED_DATA.runs.length) {
+        doneBtn.classList.add("ready");
+      }
+
+      // Scroll main content to top
+      document.querySelector(".main").scrollTop = 0;
+    }
+
+    // ---- Render outputs ----
+    function renderOutputs(run) {
+      const container = document.getElementById("outputs-body");
+      container.innerHTML = "";
+
+      const outputs = run.outputs || [];
+      if (outputs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No output files</div>';
+        return;
+      }
+
+      for (const file of outputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        // Always show file header with download link
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const content = document.createElement("div");
+        content.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          content.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          content.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          content.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(content, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          content.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          content.appendChild(pre);
+        }
+
+        fileDiv.appendChild(content);
+        container.appendChild(fileDiv);
+      }
+    }
+
+    // ---- XLSX rendering via SheetJS ----
+    function renderXlsx(container, b64Data) {
+      try {
+        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
+        const wb = XLSX.read(raw, { type: "array" });
+
+        for (let i = 0; i < wb.SheetNames.length; i++) {
+          const sheetName = wb.SheetNames[i];
+          const ws = wb.Sheets[sheetName];
+
+          if (wb.SheetNames.length > 1) {
+            const sheetLabel = document.createElement("div");
+            sheetLabel.style.cssText =
+              "font-weight:600; font-size:0.8rem; color:#b0aea5; margin-top:0.5rem; margin-bottom:0.25rem;";
+            sheetLabel.textContent = "Sheet: " + sheetName;
+            container.appendChild(sheetLabel);
+          }
+
+          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = htmlStr;
+          container.appendChild(wrapper);
+        }
+      } catch (err) {
+        container.textContent = "Error rendering spreadsheet: " + err.message;
+      }
+    }
+
+    // ---- Grades ----
+    function renderGrades(run) {
+      const section = document.getElementById("grades-section");
+      const content = document.getElementById("grades-content");
+
+      if (!run.grading) {
+        section.style.display = "none";
+        return;
+      }
+
+      const grading = run.grading;
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+
+      const summary = grading.summary || {};
+      const expectations = grading.expectations || [];
+
+      let html = '<div style="padding: 1rem;">';
+
+      // Summary line
+      const passRate = summary.pass_rate != null
+        ? Math.round(summary.pass_rate * 100) + "%"
+        : "?";
+      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      html += '<div class="grades-summary">';
+      html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
+      html += '<span>' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed of ' + (summary.total || 0) + '</span>';
+      html += '</div>';
+
+      // Assertions list
+      html += '<ul class="assertion-list">';
+      for (const exp of expectations) {
+        const statusClass = exp.passed ? "pass" : "fail";
+        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        html += '<li class="assertion-item">';
+        html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
+        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        if (exp.evidence) {
+          html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+
+      html += '</div>';
+      content.innerHTML = html;
+    }
+
+    function toggleGrades() {
+      const content = document.getElementById("grades-content");
+      const arrow = document.getElementById("grades-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Previous outputs (collapsible) ----
+    function renderPrevOutputs(run) {
+      const section = document.getElementById("prev-outputs-section");
+      const content = document.getElementById("prev-outputs-content");
+      const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
+
+      if (!prevOutputs || prevOutputs.length === 0) {
+        section.style.display = "none";
+        return;
+      }
+
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+
+      // Render the files into the content area
+      content.innerHTML = "";
+      const wrapper = document.createElement("div");
+      wrapper.style.padding = "1rem";
+
+      for (const file of prevOutputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const fc = document.createElement("div");
+        fc.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          fc.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          fc.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          fc.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(fc, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          fc.appendChild(a);
+        }
+
+        fileDiv.appendChild(fc);
+        wrapper.appendChild(fileDiv);
+      }
+
+      content.appendChild(wrapper);
+    }
+
+    function togglePrevOutputs() {
+      const content = document.getElementById("prev-outputs-content");
+      const arrow = document.getElementById("prev-outputs-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Feedback (saved to server -> feedback.json) ----
+    function saveCurrentFeedback() {
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // Build reviews array from map
+      const reviews = [];
+      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
+        if (feedback.trim()) {
+          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
+        }
+      }
+
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviews, status: "in_progress" }),
+      }).then(() => {
+        document.getElementById("feedback-status").textContent = "Saved";
+      }).catch(() => {
+        // Static mode or server unavailable — no-op on auto-save,
+        // feedback will be downloaded on final submit
+        document.getElementById("feedback-status").textContent = "Will download on submit";
+      });
+    }
+
+    // ---- Done ----
+    function showDoneDialog() {
+      // Save current textarea to feedbackMap (but don't POST yet)
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // POST once with status: complete — include ALL runs so the model
+      // can distinguish "no feedback" (looks good) from "not reviewed"
+      const reviews = [];
+      const ts = new Date().toISOString();
+      for (const r of EMBEDDED_DATA.runs) {
+        reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
+      }
+      const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).then(() => {
+        document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        // Server not available (static mode) — download as file
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        document.getElementById("done-overlay").classList.add("visible");
+      });
+    }
+
+    function closeDoneDialog() {
+      // Reset status back to in_progress
+      saveCurrentFeedback();
+      document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Toast ----
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2000);
+    }
+
+    // ---- Keyboard nav ----
+    document.addEventListener("keydown", (e) => {
+      // Don't capture when typing in textarea
+      if (e.target.tagName === "TEXTAREA") return;
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        navigate(1);
+      }
+    });
+
+    // ---- Util ----
+    function getDownloadUri(file) {
+      if (file.data_uri) return file.data_uri;
+      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
+      if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
+      return "#";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // ---- View switching ----
+    function switchView(view) {
+      document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+      document.querySelector(`[onclick="switchView('${view}')"]`).classList.add("active");
+      document.getElementById("panel-" + view).classList.add("active");
+    }
+
+    // ---- Benchmark rendering ----
+    function renderBenchmark() {
+      const data = EMBEDDED_DATA.benchmark;
+      if (!data) return;
+
+      // Show the tabs
+      document.getElementById("view-tabs").style.display = "flex";
+
+      const container = document.getElementById("benchmark-content");
+      const summary = data.run_summary || {};
+      const metadata = data.metadata || {};
+      const notes = data.notes || [];
+
+      let html = "";
+
+      // Header
+      html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
+      html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
+      if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
+      if (metadata.timestamp) html += metadata.timestamp + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + metadata.evals_run.join(", ") + " &mdash; ";
+      html += (metadata.runs_per_configuration || "?") + " runs per configuration";
+      html += "</p>";
+
+      // Summary table
+      html += '<table class="benchmark-table">';
+
+      function fmtStat(stat, pct) {
+        if (!stat) return "—";
+        const suffix = pct ? "%" : "";
+        const m = pct ? (stat.mean * 100).toFixed(0) : stat.mean.toFixed(1);
+        const s = pct ? (stat.stddev * 100).toFixed(0) : stat.stddev.toFixed(1);
+        return m + suffix + " ± " + s + suffix;
+      }
+
+      function deltaClass(val) {
+        if (!val) return "";
+        const n = parseFloat(val);
+        if (n > 0) return "benchmark-delta-positive";
+        if (n < 0) return "benchmark-delta-negative";
+        return "";
+      }
+
+      // Discover config names dynamically (everything except "delta")
+      const configs = Object.keys(summary).filter(k => k !== "delta");
+      const configA = configs[0] || "config_a";
+      const configB = configs[1] || "config_b";
+      const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const labelB = configB.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const a = summary[configA] || {};
+      const b = summary[configB] || {};
+      const delta = summary.delta || {};
+
+      html += "<thead><tr><th>Metric</th><th>" + escapeHtml(labelA) + "</th><th>" + escapeHtml(labelB) + "</th><th>Delta</th></tr></thead>";
+      html += "<tbody>";
+
+      html += "<tr><td><strong>Pass Rate</strong></td>";
+      html += "<td>" + fmtStat(a.pass_rate, true) + "</td>";
+      html += "<td>" + fmtStat(b.pass_rate, true) + "</td>";
+      html += '<td class="' + deltaClass(delta.pass_rate) + '">' + (delta.pass_rate || "—") + "</td></tr>";
+
+      // Time (only show row if data exists)
+      if (a.time_seconds || b.time_seconds) {
+        html += "<tr><td><strong>Time (s)</strong></td>";
+        html += "<td>" + fmtStat(a.time_seconds, false) + "</td>";
+        html += "<td>" + fmtStat(b.time_seconds, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.time_seconds) + '">' + (delta.time_seconds ? delta.time_seconds + "s" : "—") + "</td></tr>";
+      }
+
+      // Tokens (only show row if data exists)
+      if (a.tokens || b.tokens) {
+        html += "<tr><td><strong>Tokens</strong></td>";
+        html += "<td>" + fmtStat(a.tokens, false) + "</td>";
+        html += "<td>" + fmtStat(b.tokens, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.tokens) + '">' + (delta.tokens || "—") + "</td></tr>";
+      }
+
+      html += "</tbody></table>";
+
+      // Per-eval breakdown (if runs data available)
+      const runs = data.runs || [];
+      if (runs.length > 0) {
+        const evalIds = [...new Set(runs.map(r => r.eval_id))].sort((a, b) => a - b);
+
+        html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
+
+        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+
+        for (const evalId of evalIds) {
+          const evalRuns = runs.filter(r => r.eval_id === evalId);
+          const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
+
+          html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
+          html += '<table class="benchmark-table">';
+          html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
+          if (hasTime) html += "<th>Time (s)</th>";
+          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          html += "</tr></thead>";
+          html += "<tbody>";
+
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          for (let ci = 0; ci < configGroups.length; ci++) {
+            const config = configGroups[ci];
+            const configRuns = evalRuns.filter(r => r.configuration === config);
+            if (configRuns.length === 0) continue;
+
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const configLabel = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+            for (const run of configRuns) {
+              const r = run.result || {};
+              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              html += '<tr class="' + rowClass + '">';
+              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + run.run_number + "</td>";
+              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + (r.passed || 0) + "/" + (r.total || 0) + ")</td>";
+              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
+              html += "</tr>";
+            }
+
+            // Average row
+            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
+            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
+            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            html += '<tr class="benchmark-row-avg ' + rowClass + '">';
+            html += "<td>" + configLabel + "</td>";
+            html += "<td>Avg</td>";
+            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            if (hasTime) {
+              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
+              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasErrors) html += "<td></td>";
+            html += "</tr>";
+          }
+          html += "</tbody></table>";
+
+          // Per-assertion detail for this eval
+          const runsWithExpectations = {};
+          for (const config of configGroups) {
+            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
+          }
+          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          if (hasAnyExpectations) {
+            // Collect all unique assertion texts across all configs
+            const allAssertions = [];
+            const seen = new Set();
+            for (const config of configGroups) {
+              for (const run of runsWithExpectations[config]) {
+                for (const exp of (run.expectations || [])) {
+                  if (!seen.has(exp.text)) {
+                    seen.add(exp.text);
+                    allAssertions.push(exp.text);
+                  }
+                }
+              }
+            }
+
+            html += '<table class="benchmark-table" style="margin-top: 0.5rem;">';
+            html += "<thead><tr><th>Assertion</th>";
+            for (const config of configGroups) {
+              const label = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+              html += "<th>" + escapeHtml(label) + "</th>";
+            }
+            html += "</tr></thead><tbody>";
+
+            for (const assertionText of allAssertions) {
+              html += "<tr><td>" + escapeHtml(assertionText) + "</td>";
+
+              for (const config of configGroups) {
+                html += "<td>";
+                for (const run of runsWithExpectations[config]) {
+                  const exp = (run.expectations || []).find(e => e.text === assertionText);
+                  if (exp) {
+                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                    const icon = exp.passed ? "\u2713" : "\u2717";
+                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  } else {
+                    html += "— ";
+                  }
+                }
+                html += "</td>";
+              }
+              html += "</tr>";
+            }
+            html += "</tbody></table>";
+          }
+        }
+      }
+
+      // Notes
+      if (notes.length > 0) {
+        html += '<div class="benchmark-notes">';
+        html += "<h3>Analysis Notes</h3>";
+        html += "<ul>";
+        for (const note of notes) {
+          html += "<li>" + escapeHtml(note) + "</li>";
+        }
+        html += "</ul></div>";
+      }
+
+      container.innerHTML = html;
+    }
+
+    // ---- Start ----
+    init();
+    renderBenchmark();
+  </script>
+</body>
+</html>

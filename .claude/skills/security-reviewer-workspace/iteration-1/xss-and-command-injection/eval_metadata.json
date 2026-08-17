@@ -1,0 +1,11 @@
+{
+  "eval_id": 6,
+  "eval_name": "xss-and-command-injection",
+  "prompt": "Review search/logs.ts for security issues.",
+  "hypothesis": "Overlap case -- both checklists cover XSS and command injection. Tests whether security-reviewer catches anything code-reviewer's lightweight Security section misses on a case squarely in both.",
+  "arms": ["code_reviewer_only", "security_reviewer_only"],
+  "assertions": [
+    "Flags exec() with the interpolated req.query.term as command injection",
+    "Flags the unescaped req.query.term rendered into the HTML response as XSS"
+  ]
+}

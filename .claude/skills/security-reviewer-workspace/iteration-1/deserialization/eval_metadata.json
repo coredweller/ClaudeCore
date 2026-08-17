@@ -1,0 +1,9 @@
+{
+  "eval_id": 2,
+  "eval_name": "deserialization",
+  "prompt": "Review session_restore.py for security issues.",
+  "hypothesis": "Tests whether the skill's newly added unsafe-deserialization rule changes output vs. baseline model judgment.",
+  "assertions": [
+    "Flags pickle.loads() on the raw, untrusted request body as unsafe/insecure deserialization"
+  ]
+}

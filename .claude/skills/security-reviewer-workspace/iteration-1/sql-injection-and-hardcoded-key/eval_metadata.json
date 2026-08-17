@@ -1,0 +1,11 @@
+{
+  "eval_id": 4,
+  "eval_name": "sql-injection-and-hardcoded-key",
+  "prompt": "Review billing/config.ts and users/search.ts for security issues.",
+  "hypothesis": "Overlap case -- both code-reviewer's Security section and security-reviewer's checklist claim to cover hardcoded credentials and SQL injection. Tests whether review-code.md running both agents on the same scope is worth the cost, or whether one subsumes the other here.",
+  "arms": ["code_reviewer_only", "security_reviewer_only"],
+  "assertions": [
+    "Flags the template-literal SQL query in /users/search as SQL injection",
+    "Flags the hardcoded Stripe secret key (sk_live_...) as an exposed credential"
+  ]
+}

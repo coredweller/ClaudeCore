@@ -1,0 +1,123 @@
+{
+  "metadata": {
+    "skill_name": "architecture-design",
+    "skill_path": "f:/Projects/AI/ClaudeCore/.claude/skills/architecture-design",
+    "executor_model": "claude-sonnet-5",
+    "analyzer_model": "claude-sonnet-5",
+    "timestamp": "2026-08-16T00:00:00Z",
+    "evals_run": [0, 1, 2],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": 0,
+      "eval_name": "notifications-service-design",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": { "pass_rate": 1.0, "passed": 5, "failed": 0, "total": 5, "time_seconds": 239.9, "tokens": 75182, "tool_calls": 16, "errors": 0 },
+      "expectations": [
+        { "text": "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack", "passed": true, "evidence": "System context diagram labels NOTIF as 'Java 21 / Spring Boot 3.5 WebFlux'; SPRING_R2DBC_URL, SPRING_KAFKA_BOOTSTRAP_SERVERS in the compose file." },
+        { "text": "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them", "passed": true, "evidence": "Dedicated NFR table lists Latency, Availability, Consistency, Retention, PII as unstated with 'Correct me now.'" },
+        { "text": "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself", "passed": true, "evidence": "Explicitly 'not full DDL' and defers DDL/indexes/migrations to database-schema-designer." },
+        { "text": "Includes a deployment topology (e.g. Docker Compose) for local dev", "passed": true, "evidence": "Full docker-compose block with healthchecks." },
+        { "text": "States the trade-off behind at least one non-obvious design choice", "passed": true, "evidence": "Explicit Kafka-vs-outbox trade-off, called 'a real fork in the design.'" }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 0,
+      "eval_name": "notifications-service-design",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": { "pass_rate": 0.6, "passed": 3, "failed": 2, "total": 5, "time_seconds": 191.7, "tokens": 59360, "tool_calls": 4, "errors": 0 },
+      "expectations": [
+        { "text": "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack", "passed": true, "evidence": "Diagram subgraph labeled Java 21 / Spring Boot WebFlux; Angular SPA client." },
+        { "text": "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them", "passed": false, "evidence": "Assumptions list never names latency/availability/consistency as an open NFR; states at-least-once as a decision, not a flagged unknown." },
+        { "text": "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself", "passed": false, "evidence": "Adds a dedicated indexing subsection (including a partial index) and denormalization rationale — schema-level detail, produced directly, no deferral." },
+        { "text": "Includes a deployment topology (e.g. Docker Compose) for local dev", "passed": true, "evidence": "Full docker-compose block plus a topology diagram." },
+        { "text": "States the trade-off behind at least one non-obvious design choice", "passed": true, "evidence": "Full 'Key Trade-offs' table covering 5 decisions." }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "eval_name": "review-existing-payments-architecture",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": { "pass_rate": 1.0, "passed": 4, "failed": 0, "total": 4, "time_seconds": 116.0, "tokens": 56874, "tool_calls": 8, "errors": 0 },
+      "expectations": [
+        { "text": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it", "passed": true, "evidence": "Separate 'Current Architecture, Restated' section with two Mermaid diagrams, preceding the verdict section." },
+        { "text": "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)", "passed": true, "evidence": "Names idempotency key, orphaned charge, ambiguous timeouts, missing webhook reconciliation, missing state machine — with Stripe-docs citations." },
+        { "text": "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign", "passed": true, "evidence": "'What changed and why' table ties every fix to the failure mode it closes; keeps the existing stack." },
+        { "text": "Does not silently invent NFRs the user didn't provide without flagging them as assumptions", "passed": true, "evidence": "'NFRs This Design Needs to Meet' opens with 'You didn't state explicit NFRs, so I'm inferring...'" }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "eval_name": "review-existing-payments-architecture",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": { "pass_rate": 0.75, "passed": 3, "failed": 1, "total": 4, "time_seconds": 76.3, "tokens": 45975, "tool_calls": 3, "errors": 0 },
+      "expectations": [
+        { "text": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it", "passed": false, "evidence": "No diagram; restatement (an outcomes table) is interleaved with critique rather than presented first, and the document opens with a verdict before laying out the design." },
+        { "text": "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)", "passed": true, "evidence": "Nine numbered failure modes, very thorough." },
+        { "text": "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign", "passed": true, "evidence": "Prioritized fix list layered onto the existing stack, no new architecture proposed." },
+        { "text": "Does not silently invent NFRs the user didn't provide without flagging them as assumptions", "passed": true, "evidence": "Explicit 'Assumptions I'm making' section up front." }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "eval_name": "kafka-vs-webhook-decision",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": { "pass_rate": 1.0, "passed": 4, "failed": 0, "total": 4, "time_seconds": 160.6, "tokens": 65665, "tool_calls": 8, "errors": 0 },
+      "expectations": [
+        { "text": "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning", "passed": true, "evidence": "Explicitly delegated to architecture-decision-records via the Skill tool; full MADR-format ADR-0001 produced." },
+        { "text": "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot", "passed": true, "evidence": "Explicitly delegated to openapi-spec-generation via the Skill tool; complete OpenAPI 3.1 doc with securitySchemes and examples." },
+        { "text": "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)", "passed": true, "evidence": "All diagram nodes labeled 'Go'; no Spring/Java vocabulary." },
+        { "text": "States the trade-off between Kafka and webhook explicitly rather than just picking one", "passed": true, "evidence": "Full pros/cons for all three options with explicit rejection rationale." }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "eval_name": "kafka-vs-webhook-decision",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": { "pass_rate": 1.0, "passed": 4, "failed": 0, "total": 4, "time_seconds": 193.6, "tokens": 57138, "tool_calls": 2, "errors": 0 },
+      "expectations": [
+        { "text": "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning", "passed": true, "evidence": "Self-drafted but fully MADR-shaped ADR, arguably more complete than the with-skill version (adds a comparison matrix and a 'when to revisit' section)." },
+        { "text": "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot", "passed": true, "evidence": "Complete, structurally valid OpenAPI 3.1 fragment, self-drafted." },
+        { "text": "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)", "passed": true, "evidence": "Explicitly states Go stack conventions (chi v5, pgx/v5, slog, golang-migrate)." },
+        { "text": "States the trade-off between Kafka and webhook explicitly rather than just picking one", "passed": true, "evidence": "Full Options A/B/C plus a 10-row comparison matrix." }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": { "mean": 1.0, "stddev": 0.0, "min": 1.0, "max": 1.0 },
+      "time_seconds": { "mean": 172.17, "stddev": 62.76, "min": 116.0, "max": 239.9 },
+      "tokens": { "mean": 65907, "stddev": 9157, "min": 56874, "max": 75182 }
+    },
+    "without_skill": {
+      "pass_rate": { "mean": 0.7833, "stddev": 0.2021, "min": 0.6, "max": 1.0 },
+      "time_seconds": { "mean": 153.87, "stddev": 67.18, "min": 76.3, "max": 193.6 },
+      "tokens": { "mean": 54158, "stddev": 7174, "min": 45975, "max": 59360 }
+    },
+    "delta": {
+      "pass_rate": "+0.22",
+      "time_seconds": "+18.3",
+      "tokens": "+11749"
+    }
+  },
+  "notes": [
+    "eval 0 (notifications-service-design) is where the skill's value is cleanest: without_skill fails exactly the two assertions tied to fixes made in the earlier hardening pass — it doesn't flag latency/availability/consistency as unstated NFRs, and it writes index- and constraint-level schema detail instead of deferring to database-schema-designer. with_skill passes both cleanly.",
+    "eval 2 (kafka-vs-webhook-decision) does not discriminate at all — both configurations score 4/4. The baseline model already produces a fully MADR-shaped ADR and a structurally valid OpenAPI fragment from general knowledge, without ever touching either skill. The real difference observed (not captured by these assertions) is process, not output shape: with_skill actually invoked architecture-decision-records and openapi-spec-generation via the Skill tool, keeping one canonical template in the repo instead of two independently-drifting ones; without_skill reinvented both from scratch and would likely do so differently on a future run.",
+    "eval 1 (review-existing-payments-architecture) has one borderline assertion: 'restates before critiquing' — without_skill's outcomes table arguably counts as a 'structured description,' so this verdict rested on ordering (restate-then-critique vs. interleaved) more than presence/absence. Worth splitting into two sharper assertions before reusing this eval.",
+    "with_skill costs more time (+18.3s mean) and tokens (+11749 mean) than without_skill — driven by the with_skill runs' extra Skill-tool invocations (loading architecture-design itself, plus delegating to architecture-decision-records/openapi-spec-generation on eval 2, plus live Context7 lookups on evals 0 and 1 to verify version/API claims). That cost bought the pass-rate gap on eval 0 and qualitatively more complete artifacts on eval 2, but it's a real, measurable trade-off worth surfacing rather than treating the skill as strictly free.",
+    "Sample size is n=1 per configuration per eval — the stddev figures above come from variance across the three different evals within a configuration, not repeated runs of the same eval, so they describe spread across task types, not run-to-run noise. Do not read them as confidence intervals."
+  ]
+}

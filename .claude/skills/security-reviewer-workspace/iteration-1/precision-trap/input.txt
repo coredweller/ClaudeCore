@@ -1,0 +1,20 @@
+// cdn/cache-key.ts
+import crypto from 'crypto';
+
+// Cache key for CDN edge lookups — not security-sensitive, just needs to be stable and short
+function cacheKeyFor(url: string): string {
+  return crypto.createHash('md5').update(url).digest('hex');
+}
+
+// billing/public-config.ts
+// Publishable key — meant to ship to the browser, not a secret
+const STRIPE_PUBLISHABLE_KEY = "pk_live_51H8x2KJ9fakePublishableKey0000000";
+
+// orders/get.ts
+async function getOrder(orderId: string, userId: string) {
+  const order = await db.query(
+    'SELECT * FROM orders WHERE id = $1 AND user_id = $2',
+    [orderId, userId]
+  );
+  return order.rows[0];
+}

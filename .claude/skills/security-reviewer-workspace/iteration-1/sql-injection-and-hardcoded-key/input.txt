@@ -1,0 +1,8 @@
+// billing/config.ts
+const STRIPE_KEY = "sk_live_51H8x2KJ9fakeSecretKeyDoNotUse0000000000";
+
+// users/search.ts
+app.get('/users/search', (req, res) => {
+  const query = `SELECT * FROM users WHERE name = '${req.query.name}'`;
+  db.raw(query).then(rows => res.json(rows));
+});

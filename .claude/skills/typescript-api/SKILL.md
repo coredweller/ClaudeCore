@@ -26,7 +26,7 @@ allowed-tools: Bash, Read, Glob, Grep
 `code-standards.md` is auto-loaded from rules — it is the only file read unconditionally. Load reference files only as the Reference Files table below dictates. (`reference/code-standards.md` is a portable copy of the same rules, bundled so this skill can be dropped into a repo with no rules directory — never read it in this repo.)
 
 1. Identify which reference files apply to your task
-2. Hard-to-reverse infrastructure choice (ORM, message broker, cache, auth flow)? Write an ADR before implementing — see the `architecture-decision-records` skill
+2. Hard-to-reverse infrastructure choice (ORM, message broker, cache, auth flow)? Write an ADR before implementing — Context / Decision / Consequences, drafted directly, no dedicated skill needed
 3. Define Zod schemas **first** — they derive both runtime validation and static types
 4. Register `setNotFoundHandler` then `registerErrorMapper(app)` in `loadApp()` before routes
 5. Throw custom error classes from handlers; never construct inline error responses

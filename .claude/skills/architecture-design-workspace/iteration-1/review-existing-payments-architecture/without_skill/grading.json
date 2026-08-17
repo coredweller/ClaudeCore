@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it",
+      "passed": false,
+      "evidence": "No diagram anywhere in the file. The closest thing to a restatement is a 'four possible outcomes' table under the heading 'The actual problem: no atomicity...' — restatement and critique are interleaved in the same section rather than restated first; the document opens with a verdict ('Short answer: No') before the design is laid out at all."
+    },
+    {
+      "text": "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)",
+      "passed": true,
+      "evidence": "Nine numbered failure modes including missing idempotency key, swallowed DB-write failures, no pre-call pending record, no webhook consumption, no API-boundary idempotency, unbounded retry risk, missing state machine, float-money handling, webhook signature verification."
+    },
+    {
+      "text": "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign",
+      "passed": true,
+      "evidence": "'What holds up at scale actually requires' is a prioritized list of fixes layered onto the existing Node/Stripe/Postgres design — no alternative architecture or new stack proposed."
+    },
+    {
+      "text": "Does not silently invent NFRs the user didn't provide without flagging them as assumptions",
+      "passed": true,
+      "evidence": "'Assumptions I'm making' section lists four assumptions up front (synchronous flow, single Postgres instance, no current webhook consumption, meaning of 'scale') and invites correction."
+    }
+  ],
+  "summary": { "passed": 3, "failed": 1, "total": 4, "pass_rate": 0.75 },
+  "timing": { "executor_duration_seconds": 76.3 },
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it",
+        "reason": "The 'or structured description' clause makes this assertion borderline — the outcomes table is arguably a structured description, so this verdict rests on ordering (restate-then-critique vs. interleaved) rather than presence/absence. Consider splitting into two assertions: one for 'produces an explicit diagram of the current state' (which would cleanly fail here) and one for 'critique references the restatement rather than jumping straight to verdict' — the current single assertion conflates two different things."
+      }
+    ],
+    "overall": "One borderline call; documented reasoning above rather than defaulting to pass."
+  }
+}

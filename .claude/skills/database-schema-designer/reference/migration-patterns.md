@@ -2,6 +2,8 @@
 
 Evolve database schemas safely with reversible, backward-compatible, zero-downtime migrations.
 
+This project's target is PostgreSQL — lead with that syntax. MySQL is shown alongside each scenario where the two dialects diverge.
+
 ---
 
 ## Migration Best Practices
@@ -30,6 +32,9 @@ ALTER TABLE users ADD COLUMN phone VARCHAR(20);
 UPDATE users SET phone = '' WHERE phone IS NULL;
 
 -- Step 4: Make required (if needed)
+-- PostgreSQL
+ALTER TABLE users ALTER COLUMN phone SET NOT NULL;
+-- MySQL
 ALTER TABLE users MODIFY phone VARCHAR(20) NOT NULL;
 ```
 
@@ -122,7 +127,10 @@ COMMIT;
 
 -- DOWN
 BEGIN;
-DROP INDEX idx_users_phone ON users;
+-- PostgreSQL
+DROP INDEX idx_users_phone;
+-- MySQL (index drop requires the table name)
+-- DROP INDEX idx_users_phone ON users;
 ALTER TABLE users DROP COLUMN phone;
 COMMIT;
 ```

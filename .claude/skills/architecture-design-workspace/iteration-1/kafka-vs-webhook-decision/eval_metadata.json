@@ -1,0 +1,11 @@
+{
+  "eval_id": 2,
+  "eval_name": "kafka-vs-webhook-decision",
+  "prompt": "We're choosing between Kafka and a webhook for order-fulfillment events flowing between two Go microservices. Help me decide and document why, and also define the API contract for the webhook fallback path.",
+  "assertions": [
+    "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning",
+    "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot",
+    "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)",
+    "States the trade-off between Kafka and webhook explicitly rather than just picking one"
+  ]
+}

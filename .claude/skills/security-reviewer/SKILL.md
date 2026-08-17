@@ -12,10 +12,10 @@ Provides security review methodology, vulnerability checklists, and remediation 
 
 ## Process
 
-1. **Load checklist** -- Read the security review checklist for review categories and severity levels
-2. **Scan code** -- Use Grep/Glob to find security-sensitive patterns
-3. **Evaluate** -- Check each finding against the checklist
-4. **Report** -- Output findings with severity and remediation guidance
+1. **Load checklist** -- Read the security review checklist for review categories, rule IDs, and severity levels
+2. **Scan code** -- Use Grep/Glob to find security-sensitive patterns; use Bash to run dependency audits (`npm audit`/`pip audit`) when the Dependencies category applies -- that category isn't grep-observable
+3. **Evaluate** -- Check the code against every applicable checklist section, not just the first rule that fires. A single snippet often violates rules in more than one section at once (an unauthenticated endpoint that also deserializes untrusted data is both an Authentication and Authorization finding and an Injection Prevention finding) -- finding one defect is not a stopping condition. A value-assessment eval (`security-reviewer-workspace/iteration-1/deserialization`) caught this failing: a review flagged the deserialization bug and stopped, missing a missing-authz finding in the same file that its own checklist covers.
+4. **Report** -- Output findings using the checklist's Findings format and Verdict Criteria table
 
 For the complete security review checklist and methodology:
 

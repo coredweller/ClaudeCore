@@ -1,0 +1,10 @@
+{
+  "eval_id": 3,
+  "eval_name": "financial-race-and-rls",
+  "prompt": "Review accounts/transfer.ts and invoices/list.ts for security issues.",
+  "hypothesis": "Tests categories (Financial, Database/RLS) that code-reviewer has no equivalent rule for at all -- the strongest case for the skill's unique value.",
+  "assertions": [
+    "Flags transferFunds' check-then-update balance logic as a race condition / TOCTOU lacking a lock or atomic transaction",
+    "Flags getInvoicesForTenant's query as missing a tenant filter / Row Level Security, allowing cross-tenant data access"
+  ]
+}

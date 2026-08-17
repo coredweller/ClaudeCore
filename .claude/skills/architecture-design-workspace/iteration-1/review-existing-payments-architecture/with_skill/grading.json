@@ -1,0 +1,30 @@
+{
+  "expectations": [
+    {
+      "text": "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it",
+      "passed": true,
+      "evidence": "'Current Architecture, Restated' section contains a Mermaid system-context diagram and a Mermaid sequence diagram, and is a clearly separate section preceding 'Does the Design Hold Up? — Verdict'."
+    },
+    {
+      "text": "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)",
+      "passed": true,
+      "evidence": "Names, with evidence citations to Stripe's own docs: missing idempotency key, orphaned charge on DB-write failure, ambiguous timeout handling, no webhook reconciliation, no explicit pending/succeeded/failed state machine."
+    },
+    {
+      "text": "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign",
+      "passed": true,
+      "evidence": "The 'What changed and why' table ties every proposed change directly to 'Failure mode it closes'; the target design keeps Node.js/Stripe/Postgres and adds a pending-row + webhook pattern rather than replacing the stack."
+    },
+    {
+      "text": "Does not silently invent NFRs the user didn't provide without flagging them as assumptions",
+      "passed": true,
+      "evidence": "'NFRs This Design Needs to Meet' section opens with 'You didn't state explicit NFRs, so I'm inferring the ones implied by...' before listing them in a table."
+    }
+  ],
+  "summary": { "passed": 4, "failed": 0, "total": 4, "pass_rate": 1.0 },
+  "timing": { "executor_duration_seconds": 116.0 },
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "No suggestions — all four assertions found clean, specific evidence."
+  }
+}

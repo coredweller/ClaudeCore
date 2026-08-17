@@ -10,41 +10,19 @@ Run a comprehensive security audit on the codebase.
 ## Process
 
 1. **Determine scope** — audit `$ARGUMENTS` if provided, otherwise audit the full project
-2. **Delegate to `security-reviewer` agent** with the following checks:
-   - Hardcoded secrets, API keys, tokens, passwords
-   - OWASP Top 10 vulnerabilities (injection, XSS, SSRF, broken auth, etc.)
-   - Unsafe deserialization or eval usage
-   - Missing input validation at system boundaries
-   - Insecure cryptographic practices
-   - Exposed debug endpoints or verbose error messages in production
-3. **Check configuration files**:
-   - `.env` files not in `.gitignore`
-   - Secrets in `docker-compose.yml` or CI config
-   - Overly permissive CORS or security headers
-4. **Check dependencies** (if applicable):
-   - Run `npm audit` for Node.js projects
-   - Run `pip audit` for Python projects
-   - Flag known CVEs in `pom.xml` dependencies
-5. **Report findings**:
+2. **Delegate to the `security-reviewer` agent** against the full checklist in `reference/security-review-checklist.md` — every category (secrets, injection, auth, crypto, input validation, data protection, dependencies, financial, database, logging), not a subset restated here
+3. **Run dependency audits via Bash** as part of the Dependencies category: `npm audit` (Node.js), `pip audit` (Python), or flag versions in `pom.xml`/`*.csproj`/`go.mod` for manual CVE lookup where no audit tool applies
+4. **Report findings** using the checklist's own contract:
 
 ```
 ## Security Audit: [scope]
 
-### Critical
-- [file:line] [vulnerability type] [description]
+<one block per finding, per the checklist's Findings format — 🔴 first, then 🟡, then 🔵>
 
-### Warning
-- [file:line] [vulnerability type] [description]
-
-### Configuration
-- [file] [issue]
-
-### Dependencies
-- [package@version] [CVE if known]
-
-### Summary
-- Critical: N | Warning: N | Info: N
-- Status: ✅ PASS / ❌ FAIL
+Summary: 🔴 <count> 🟡 <count> 🔵 <count>
+Verdict: <✅ PASS | ⚠️ PASS WITH WARNINGS | ❌ FAIL>
 ```
+
+Verdict follows the checklist's Verdict Criteria table — don't re-derive it.
 
 $ARGUMENTS

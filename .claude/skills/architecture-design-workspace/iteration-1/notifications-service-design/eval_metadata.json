@@ -1,0 +1,12 @@
+{
+  "eval_id": 0,
+  "eval_name": "notifications-service-design",
+  "prompt": "We're adding a notifications service to our platform — it needs to fan out emails, push notifications, and in-app alerts. Our backend is Java/Spring Boot and the frontend is Angular. I need the system diagram, how it'll talk to the existing services, the deployment setup for local dev, and roughly what the data model looks like for tracking notification delivery status. We're expecting maybe 50k notifications/day to start, could grow 10x within a year.",
+  "assertions": [
+    "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack",
+    "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them",
+    "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself",
+    "Includes a deployment topology (e.g. Docker Compose) for local dev",
+    "States the trade-off behind at least one non-obvious design choice"
+  ]
+}

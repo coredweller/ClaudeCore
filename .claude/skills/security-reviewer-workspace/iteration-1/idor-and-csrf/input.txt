@@ -1,0 +1,6 @@
+// accounts/close.ts
+// requireAuth checks the session cookie is valid; it does not check resource ownership.
+app.post('/api/accounts/:id/close', requireAuth, (req, res) => {
+  db.query('UPDATE accounts SET status = $1 WHERE id = $2', ['closed', req.params.id]);
+  res.json({ ok: true });
+});

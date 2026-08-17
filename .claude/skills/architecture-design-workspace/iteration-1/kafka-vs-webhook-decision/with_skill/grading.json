@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "The technology decision follows architecture-decision-records format (Context/Decision/Consequences or equivalent ADR structure), not ad hoc prose reasoning",
+      "passed": true,
+      "evidence": "Section 4 is explicitly headed 'Delegated to the architecture-decision-records skill, using its Standard MADR template' and produces a full MADR-format ADR-0001 (Status/Context/Decision Drivers/Considered Options/Decision/Rationale/Consequences/Risks/Implementation Notes)."
+    },
+    {
+      "text": "The API contract follows openapi-spec-generation format (proper OpenAPI structure), not a bespoke inline YAML snippet invented on the spot",
+      "passed": true,
+      "evidence": "Section 5 is explicitly headed 'Delegated to the openapi-spec-generation skill, using its design-first skeleton template' and produces a complete OpenAPI 3.1 document with paths, components, securitySchemes, and examples."
+    },
+    {
+      "text": "Diagrams and terminology stay Go-appropriate (no Spring Boot/WebFlux/R2DBC vocabulary leaking in)",
+      "passed": true,
+      "evidence": "Diagram nodes labeled 'Order Service<br/>Go' and 'Fulfillment Service<br/>Go'; no Spring/WebFlux/R2DBC term appears anywhere in the file."
+    },
+    {
+      "text": "States the trade-off between Kafka and webhook explicitly rather than just picking one",
+      "passed": true,
+      "evidence": "ADR 'Considered Options' section gives full pros/cons for Kafka-only, Webhook-only, and the chosen hybrid, with an explicit rationale for rejecting each alternative."
+    }
+  ],
+  "summary": { "passed": 4, "failed": 0, "total": 4, "pass_rate": 1.0 },
+  "timing": { "executor_duration_seconds": 160.6 },
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "The technology decision follows architecture-decision-records format",
+        "reason": "See the without_skill grading for this eval: the baseline run also produces a fully MADR-shaped ADR without ever touching the skill. This assertion checks output shape, which a strong baseline already produces on its own for a well-known artifact type like an ADR — it doesn't actually discriminate skill usage. A sharper assertion would check for the explicit delegation behavior itself (e.g. 'response states it consulted/invoked the architecture-decision-records skill'), since that's the thing this repo's skill design actually cares about (avoiding a second, independently-drifting ADR template inside architecture-design) rather than whether the output merely resembles an ADR."
+      }
+    ],
+    "overall": "Passed cleanly, but see the note above — recommend tightening this and the OpenAPI assertion before reusing this eval to judge future iterations."
+  }
+}

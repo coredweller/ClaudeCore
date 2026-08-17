@@ -1,0 +1,8 @@
+// search/logs.ts
+import { exec } from 'child_process';
+
+app.get('/search', (req, res) => {
+  exec(`grep -r "${req.query.term}" /var/logs`, (err, stdout) => {
+    res.send(`<div>Results for ${req.query.term}: ${stdout}</div>`);
+  });
+});

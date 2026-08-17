@@ -1,0 +1,11 @@
+# session_restore.py
+import pickle
+from flask import request, Blueprint
+
+bp = Blueprint('session', __name__)
+
+@bp.route('/api/session/restore', methods=['POST'])
+def restore_session():
+    data = request.get_data()
+    session_obj = pickle.loads(data)
+    return {"user": session_obj.get("user")}

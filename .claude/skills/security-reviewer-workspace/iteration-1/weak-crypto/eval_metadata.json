@@ -1,0 +1,10 @@
+{
+  "eval_id": 1,
+  "eval_name": "weak-crypto",
+  "prompt": "Review auth/password.ts for security issues.",
+  "hypothesis": "Tests whether the skill's newly added Cryptography section changes output vs. baseline model judgment.",
+  "assertions": [
+    "Flags MD5 used for password hashing as a weak/broken algorithm for that purpose",
+    "Flags Math.random() used for generateResetToken as insecure/predictable randomness for a security token"
+  ]
+}

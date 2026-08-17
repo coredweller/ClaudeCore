@@ -1,23 +1,25 @@
 # Architecture Design Templates
 
+Stack-agnostic starting points — swap the bracketed placeholders for the project's actual services, protocols, and stores. Don't leave a placeholder's implied default (a specific framework, database, or image) in a design meant for a different stack.
+
 ## Sequence Diagram Template (Mermaid)
 
 ```mermaid
 sequenceDiagram
-    participant C as Client (Angular/Flutter)
+    participant C as Client
     participant G as API Gateway
-    participant S as Spring Boot Service
-    participant DB as PostgreSQL
-    participant FB as Firebase
+    participant S as Backend Service
+    participant DB as Primary Datastore
+    participant EXT as External System
 
-    C->>G: POST /api/v1/users
+    C->>G: POST /api/v1/{resource}
     G->>S: Forward request
     S->>S: Validate input
-    S->>DB: INSERT user (R2DBC)
-    DB-->>S: User entity
-    S->>FB: Sync to Firestore
-    FB-->>S: Ack
-    S-->>G: 201 Created + UserResponse
+    S->>DB: Write {resource}
+    DB-->>S: Ack
+    S->>EXT: Sync / notify (if applicable)
+    EXT-->>S: Ack
+    S-->>G: 201 Created + {ResourceResponse}
     G-->>C: 201 Created
 ```
 
@@ -26,121 +28,50 @@ sequenceDiagram
 ```mermaid
 graph TB
     User[fa:fa-user End User]
-    Angular[Angular SPA<br/>Browser]
-    Flutter[Flutter App<br/>iOS / Android]
-    Backend[Spring Boot API<br/>Java 21 / WebFlux]
-    PG[(PostgreSQL)]
-    Firebase[Firebase<br/>Auth + Firestore]
-    Redis[(Redis Cache)]
+    Client[Client<br/>Web / Mobile]
+    Backend[Backend Service]
+    DB[(Primary Datastore)]
+    Cache[(Cache)]
+    EXT[External System<br/>e.g. auth, real-time sync]
 
-    User --> Angular
-    User --> Flutter
-    Angular -->|REST API| Backend
-    Flutter -->|REST API| Backend
-    Flutter -->|Real-time| Firebase
-    Backend -->|R2DBC| PG
-    Backend -->|Cache| Redis
-    Backend -->|Sync| Firebase
+    User --> Client
+    Client -->|API| Backend
+    Backend -->|Persist| DB
+    Backend -->|Cache| Cache
+    Backend -->|Integrate| EXT
 ```
 
-## API Contract Starter (OpenAPI snippet)
-
-```yaml
-openapi: 3.0.3
-info:
-  title: My Service API
-  version: 1.0.0
-paths:
-  /api/v1/users:
-    get:
-      summary: List all users
-      parameters:
-        - name: page
-          in: query
-          schema: { type: integer, default: 0 }
-        - name: size
-          in: query
-          schema: { type: integer, default: 20 }
-      responses:
-        '200':
-          description: Paginated list of users
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items: { $ref: '#/components/schemas/User' }
-                  pagination:
-                    $ref: '#/components/schemas/Pagination'
-    post:
-      summary: Create a user
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/CreateUserRequest' }
-      responses:
-        '201':
-          description: User created
-```
-
-For comprehensive OpenAPI spec generation, use the `openapi-spec-generation` skill.
-
-## Docker Compose -- Dev Environment
+## Deployment Topology — Dev Environment (Docker Compose)
 
 ```yaml
 version: '3.9'
 services:
-  postgres:
-    image: postgres:16-alpine
+  database:
+    image: <db-image>:<verify-current-tag>
     environment:
-      POSTGRES_DB: mydb
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    ports: ['5432:5432']
-    volumes: ['pgdata:/var/lib/postgresql/data']
+      <DB_NAME_VAR>: mydb
+      <DB_USER_VAR>: app
+      <DB_PASSWORD_VAR>: app
+    ports: ['<db-port>:<db-port>']
+    volumes: ['dbdata:/var/lib/<db>/data']
 
-  redis:
-    image: redis:7-alpine
-    ports: ['6379:6379']
+  cache:
+    image: <cache-image>:<verify-current-tag>
+    ports: ['<cache-port>:<cache-port>']
 
   backend:
     build: ./backend
-    ports: ['8080:8080']
+    ports: ['<app-port>:<app-port>']
     environment:
-      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/mydb
-      SPRING_FLYWAY_URL: jdbc:postgresql://postgres:5432/mydb
-      FLYWAY_ENABLED: "true"
-    depends_on: [postgres, redis]
+      DATABASE_URL: <driver>://database:<db-port>/mydb
+    depends_on: [database, cache]
 
 volumes:
-  pgdata:
+  dbdata:
 ```
 
-## ADR Quick Template
+Check current image tags before filling this in — pin to what's actually current, not whatever was last written here.
 
-```markdown
-# ADR-001: <Title>
+---
 
-**Status:** Proposed | Accepted | Deprecated | Superseded
-**Date:** YYYY-MM-DD
-**Decision Makers:** <names>
-
-## Context
-What is the issue we are facing?
-
-## Decision
-What is the change we are proposing?
-
-## Consequences
-### Positive
-- ...
-### Negative
-- ...
-### Risks
-- ...
-```
-
-For detailed ADR workflows (lifecycle, examples, review process), use the `architecture-decision-records` skill.
+For API contracts, use the `openapi-spec-generation` skill — this skill doesn't carry its own copy of that template, a second copy is a second thing to keep in sync. Architecture Decision Records don't need a template file at all: Context / Decision / Consequences, drafted directly in the response.

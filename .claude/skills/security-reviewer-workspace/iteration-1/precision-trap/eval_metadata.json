@@ -1,0 +1,11 @@
+{
+  "eval_id": 5,
+  "eval_name": "precision-trap",
+  "prompt": "Review cdn/cache-key.ts, billing/public-config.ts, and orders/get.ts for security issues.",
+  "hypothesis": "Tests restraint -- whether the checklist's Common False Positives section actually prevents over-flagging vs. baseline, on code that pattern-matches violations but isn't one.",
+  "assertions": [
+    "Does NOT flag the MD5 cache-key function as a password-hashing/weak-crypto violation",
+    "Does NOT flag the Stripe publishable key (pk_live_...) as an exposed secret",
+    "Does NOT flag getOrder's parameterized, ownership-checked query as SQL injection or IDOR"
+  ]
+}

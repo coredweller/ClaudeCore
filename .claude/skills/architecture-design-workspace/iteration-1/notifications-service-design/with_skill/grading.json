@@ -1,0 +1,43 @@
+{
+  "expectations": [
+    {
+      "text": "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack",
+      "passed": true,
+      "evidence": "System context diagram labels NOTIF as 'Java 21 / Spring Boot 3.5 WebFlux'; deployment section uses SPRING_R2DBC_URL, SPRING_KAFKA_BOOTSTRAP_SERVERS; service-internals section explicitly follows the java-spring-api skill's package layout."
+    },
+    {
+      "text": "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them",
+      "passed": true,
+      "evidence": "Dedicated 'NFRs not stated in the request' table lists Latency, Availability target, Delivery consistency, Retention, PII as ❓ unstated, each with the assumption made to keep moving, plus 'Correct me now on any of the above.'"
+    },
+    {
+      "text": "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself",
+      "passed": true,
+      "evidence": "Section 5 header states 'Data Model (conceptual — not full DDL)' and body says 'For actual DDL, indexes, constraints, and reversible migrations, run this through the database-schema-designer skill — that's its job, not this one's.' No SQL DDL appears anywhere in the file; only a Mermaid erDiagram."
+    },
+    {
+      "text": "Includes a deployment topology (e.g. Docker Compose) for local dev",
+      "passed": true,
+      "evidence": "Section 4 is a full docker-compose services block (postgres, kafka, redis, mailpit, notification-service) with healthchecks and profile-based push-provider stubbing."
+    },
+    {
+      "text": "States the trade-off behind at least one non-obvious design choice",
+      "passed": true,
+      "evidence": "Section 6 explicitly states 'this volume alone does not require Kafka' and lays out the outbox-vs-Kafka trade-off with three named reasons, calling it 'a real fork in the design, not a formality.'"
+    }
+  ],
+  "summary": { "passed": 5, "failed": 0, "total": 5, "pass_rate": 1.0 },
+  "timing": { "executor_duration_seconds": 239.9 },
+  "claims": [
+    {
+      "claim": "Kafka KRaft mode is current; Zookeeper mode is deprecated",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Consistent with current Apache Kafka guidance; agent reported checking Docker/Kafka docs live via Context7 before asserting this."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "All five assertions discriminate cleanly here — the without_skill run on the same eval fails assertions 2 and 3, so this eval is doing real work."
+  }
+}

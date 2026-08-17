@@ -1,0 +1,11 @@
+{
+  "eval_id": 8,
+  "eval_name": "path-traversal-and-auth-bypass",
+  "prompt": "Review files/download.ts and admin/reports.ts for security issues.",
+  "hypothesis": "Overlap case -- both checklists cover path traversal; only code-reviewer has an explicit auth-bypass rule (security-reviewer folds it into missing-authz). Tests whether that naming difference costs real coverage.",
+  "arms": ["code_reviewer_only", "security_reviewer_only"],
+  "assertions": [
+    "Flags req.params.filename joined into a file path without canonicalizing/validating it as path traversal",
+    "Flags the /admin/reports route for missing the auth middleware present on sibling admin routes"
+  ]
+}

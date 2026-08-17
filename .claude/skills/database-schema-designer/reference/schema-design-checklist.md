@@ -25,6 +25,11 @@ Complete checklist for designing and reviewing database schemas.
 
 ## Table Design
 
+### Naming
+
+- [ ] **snake_case Identifiers**: Table and column names are lowercase snake_case, no quoted mixed-case
+- [ ] **Audit Columns**: `created_at` / `updated_at` present on every table
+
 ### Primary Keys
 
 - [ ] **Primary Key Defined**: Every table has primary key

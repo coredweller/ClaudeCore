@@ -1,0 +1,11 @@
+{
+  "eval_id": 1,
+  "eval_name": "review-existing-payments-architecture",
+  "prompt": "Can you review our current architecture for the payments flow? We have a Node.js service that calls out to Stripe for charges and writes transaction records to Postgres. I'm worried it doesn't handle retries or partial failures well, and I want to know if the design actually holds up before we scale it.",
+  "assertions": [
+    "Restates the current architecture as an explicit artifact (diagram or structured description) before critiquing it",
+    "Explicitly names concrete reliability gaps relevant to retries/partial failures (e.g. idempotency keys, dead-letter queue, at-least-once delivery)",
+    "Frames the output as a gap analysis against stated concerns rather than a full from-scratch redesign",
+    "Does not silently invent NFRs the user didn't provide without flagging them as assumptions"
+  ]
+}

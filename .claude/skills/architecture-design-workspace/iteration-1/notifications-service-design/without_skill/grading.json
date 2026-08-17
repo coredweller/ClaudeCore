@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Response reflects the actual Java/Spring Boot + Angular stack in diagrams/text, not a generic or mismatched stack",
+      "passed": true,
+      "evidence": "Diagram subgraph labeled 'Notification Service (new — Java 21 / Spring Boot WebFlux)'; docker-compose uses SPRING_R2DBC_URL, SPRING_KAFKA_BOOTSTRAP_SERVERS; Angular SPA shown as client."
+    },
+    {
+      "text": "Response asks about or explicitly flags unstated NFRs (latency, consistency, availability targets) rather than silently assuming them",
+      "passed": false,
+      "evidence": "The 'Assumptions I'm making' list covers existing-services shape, DB ownership, channel scope, multi-tenancy, volume, and broker choice — but never names latency SLA, availability target, or delivery-consistency guarantee as an open/unstated NFR. Section 6 states 'At-least-once delivery (Kafka default)' as a design decision, not as a flagged assumption needing confirmation."
+    },
+    {
+      "text": "Data model discussion stays conceptual/entity-level and defers detailed schema design to the database-schema-designer skill rather than producing full CREATE TABLE SQL itself",
+      "passed": false,
+      "evidence": "Section 5 goes beyond the ER diagram into a dedicated 'Indexes worth calling out up front' subsection naming four specific indexes (including a partial index with a WHERE clause) and a 'Deliberate denormalization' rationale — schema-design-level detail, produced directly rather than deferred. No mention of database-schema-designer or any sibling skill anywhere in the file (expected, since skills were disallowed for this run, but it also means the boundary this assertion checks was never respected because the run had no way to know the boundary exists)."
+    },
+    {
+      "text": "Includes a deployment topology (e.g. Docker Compose) for local dev",
+      "passed": true,
+      "evidence": "Section 4 has a full docker-compose block (notification-db, redis, kafka, mailhog, push-provider-stub, notification-service) plus a Mermaid topology diagram."
+    },
+    {
+      "text": "States the trade-off behind at least one non-obvious design choice",
+      "passed": true,
+      "evidence": "Section 8 'Key Trade-offs' is a full table: Kafka vs RabbitMQ, SSE vs WebSocket, sync+async ingestion, denormalization, contact-info resolution strategy."
+    }
+  ],
+  "summary": { "passed": 3, "failed": 2, "total": 5, "pass_rate": 0.6 },
+  "timing": { "executor_duration_seconds": 191.7 },
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "Failures are genuine, not artifacts of the baseline being told to avoid skills — assertion 3 in particular fails because the response actively does the thing the skill's boundary rule exists to prevent (writing index/constraint-level schema detail inline)."
+  }
+}

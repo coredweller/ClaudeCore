@@ -27,7 +27,9 @@ Design production-ready database schemas with best practices built-in.
 |------|----------|-------------------|
 | New schema | Normalize to 3NF first | Domain modeling over UI |
 | SQL vs NoSQL | Access patterns decide | Read/write ratio matters |
+| Naming | `snake_case` identifiers | Matches PostgreSQL convention; unquoted mixed-case is a footgun |
 | Primary keys | INT or UUID | UUID for distributed systems |
+| Audit columns | `created_at` / `updated_at` on every table | Needed before soft-delete or audit trails can be added later |
 | Foreign keys | Always constrain | ON DELETE strategy critical |
 | Indexes | FKs + WHERE columns | Column order matters |
 | Migrations | Always reversible | Backward compatible first |

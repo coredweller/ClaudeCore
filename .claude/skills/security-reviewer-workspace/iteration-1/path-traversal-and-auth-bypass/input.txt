@@ -1,0 +1,11 @@
+// files/download.ts
+router.get('/files/:filename', (req, res) => {
+  const filePath = path.join(UPLOAD_DIR, req.params.filename);
+  res.sendFile(filePath);
+});
+
+// admin/reports.ts
+// Every other /admin/* route in this router uses `authMiddleware` — this one doesn't.
+router.get('/admin/reports', (req, res) => {
+  return generateReportsList(req, res);
+});

@@ -65,7 +65,7 @@ price FLOAT  -- Rounding errors!
 | Money/currency | DECIMAL(10,2) | `price DECIMAL(10,2)` |
 | Percentage | DECIMAL(5,2) | `discount DECIMAL(5,2)` |
 | Latitude/Longitude | DECIMAL(9,6) | `lat DECIMAL(9,6)` |
-| Auto-increment ID | INT or BIGINT | `id BIGINT AUTO_INCREMENT` |
+| Auto-increment ID | INT or BIGINT | PostgreSQL: `id BIGINT GENERATED ALWAYS AS IDENTITY` · MySQL: `id BIGINT AUTO_INCREMENT` |
 | Boolean flag | BOOLEAN or TINYINT(1) | `is_active BOOLEAN` |
 | Quantity | INT or SMALLINT | `quantity INT` |
 
@@ -83,8 +83,14 @@ TIMESTAMP   -- Auto timezone conversion (store UTC)
 ### Best Practices for Dates
 
 ```sql
--- Always store in UTC
+-- Always store in UTC (identical in both dialects)
 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+-- Keeping updated_at current on every row update
+-- PostgreSQL has no ON UPDATE clause -- maintain it with a trigger (see migration-template.sql)
+updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+-- MySQL supports the inline clause directly
 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ```
 
