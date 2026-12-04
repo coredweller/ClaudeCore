@@ -50,6 +50,13 @@ level filter and transport.
 
 ```typescript
 import Fastify from 'fastify';
+import type {
+  FastifyBaseLogger,
+  FastifyInstance,
+  RawReplyDefaultExpression,
+  RawRequestDefaultExpression,
+  RawServerDefault,
+} from 'fastify';
 import sensible from '@fastify/sensible';
 import {
   serializerCompiler,
@@ -71,6 +78,50 @@ interface AppDeps {
   service?: IWorkItemService;
 }
 
+// Infra probes are the only routes exempt from the schema requirement — they return fixed
+// JSON, take no input, and are registered unprefixed (see createHealthRouter), so the full
+// URL is exactly these strings.
+const SCHEMA_EXEMPT_URLS: ReadonlySet<string> = new Set(['/', '/live', '/ready', '/startup']);
+
+// Every route must declare a Zod `schema.response`. Without one, the serializer compiler has
+// nothing to serialize against and the route's output is unchecked; without a schema at all,
+// body/params are never validated.
+//
+// Two hooks, not one throwing onRoute: feature routers are callback-style plugins
+// (`function (app, _opts, done)`), and a throw inside one escapes as an uncaught exception
+// while loadApp() hangs. So onRoute only collects, and onReady fails app.ready() once with
+// every offender listed — at boot (listen() calls ready) and in every integration test.
+// `routeOptions.url` already includes the plugin prefix. Fastify also auto-registers a HEAD
+// route per GET; it inherits the GET's schema, so a violation is listed for both methods.
+//
+// Generic over the logger type: loadApp() passes an instance typed with the pino `Logger`
+// (from `loggerInstance`), tests pass a bare Fastify() typed with FastifyBaseLogger. Under
+// exactOptionalPropertyTypes neither is assignable to the other's FastifyInstance.
+export function enforceRouteSchemas<L extends FastifyBaseLogger>(
+  app: FastifyInstance<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, L>,
+): void {
+  const unvalidated: string[] = [];
+
+  app.addHook('onRoute', (routeOptions) => {
+    if (SCHEMA_EXEMPT_URLS.has(routeOptions.url)) return;
+    if (!routeOptions.schema?.response) {
+      unvalidated.push(`${String(routeOptions.method)} ${routeOptions.url}`);
+    }
+  });
+
+  app.addHook('onReady', (done) => {
+    if (unvalidated.length > 0) {
+      done(
+        new Error(
+          `Routes without schema.response — every route must declare a Zod schema: ${unvalidated.join(', ')}`,
+        ),
+      );
+      return;
+    }
+    done();
+  });
+}
+
 // No resource access here — initDb() runs in server.ts, after this factory returns
 // (see reference/service-database.md, "Startup Sequence").
 export async function loadApp(deps: AppDeps = {}) {
@@ -82,6 +133,9 @@ export async function loadApp(deps: AppDeps = {}) {
   // ── Type provider ──────────────────────────────────────────────────────────
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+  // Must be called before any route is registered — onRoute only sees routes added after it.
+  // Child plugins inherit the hook, so feature routers under any prefix are covered.
+  enforceRouteSchemas(app);
 
   // ── Plugins (cross-cutting, app-wide) ──────────────────────────────────────
   await app.register(sensible);
@@ -129,6 +183,7 @@ export async function loadApp(deps: AppDeps = {}) {
 ```
 1. Fastify({ loggerInstance })                   ← wired to the logger.ts singleton
 2. setValidatorCompiler / setSerializerCompiler  ← Zod type provider
+   enforceRouteSchemas(app)                      ← before any route exists
 3. App-wide plugins (sensible, cors, helmet,     ← order among these follows each plugin's
    rate-limit, auth/JWT, ...)                       own docs (e.g. CORS before rate-limit if
                                                      rate-limit keys on a header CORS strips)

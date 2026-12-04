@@ -74,6 +74,9 @@ export const ReasonCode = {
   NotFound:         1001,
   ValidationFailed: 1002,
   Conflict:         1003,
+  // Request rejected by Fastify before any handler ran: malformed JSON, body too large,
+  // unsupported content type. Schema-validation failures use ValidationFailed instead.
+  RequestRejected:  1004,
   // 5xxx — infrastructure / server errors
   InternalError:    5000,
   UpstreamFailure:  5001,
@@ -90,7 +93,7 @@ import { ExtendableError } from './ExtendableError.js';
 import { ReasonCode } from './codes.js';
 
 export class NotFoundError extends ExtendableError {
-  readonly reason_code = ReasonCode.NotFound as const;   // type: 1001
+  readonly reason_code = ReasonCode.NotFound;   // type: 1001
 
   constructor(resource: string, id: string) {
     super(`${resource} with id '${id}' was not found`);
@@ -98,8 +101,10 @@ export class NotFoundError extends ExtendableError {
 }
 
 export class DomainValidationError extends ExtendableError {
-  readonly reason_code = ReasonCode.ValidationFailed as const;  // type: 1002
-  readonly validation_errors?: readonly ZodIssue[];
+  readonly reason_code = ReasonCode.ValidationFailed;  // type: 1002
+  // `| undefined`, not `?:` — under exactOptionalPropertyTypes an optional property can't be
+  // assigned a possibly-undefined value, which is exactly what the constructor does.
+  readonly validation_errors: readonly ZodIssue[] | undefined;
 
   constructor(message: string, issues?: readonly ZodIssue[]) {
     super(message);
@@ -108,7 +113,7 @@ export class DomainValidationError extends ExtendableError {
 }
 
 export class ConflictError extends ExtendableError {
-  readonly reason_code = ReasonCode.Conflict as const;   // type: 1003
+  readonly reason_code = ReasonCode.Conflict;   // type: 1003
 
   constructor(message: string) {
     super(message);
@@ -116,8 +121,11 @@ export class ConflictError extends ExtendableError {
 }
 ```
 
-> `reason_code = ReasonCode.X as const` gives each property a **literal type** (`1001`), not
-> `number` — that's what lets TypeScript narrow `reason_code` in type guards.
+> `readonly reason_code = ReasonCode.X` gives each property a **literal type** (`1001`), not
+> `number` — `ReasonCode` is declared `as const`, and a `readonly` property keeps its
+> initializer's literal type. That's what lets TypeScript narrow `reason_code` in type guards.
+> Never write `ReasonCode.X as const` here: `as const` on a property access is TS1355, a
+> compile error.
 
 ---
 
@@ -129,6 +137,7 @@ route handler contains `instanceof` or status logic.
 
 ```typescript
 import type { FastifyInstance } from 'fastify';
+import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 import { NotFoundError, DomainValidationError, ConflictError } from '../errors/domain.js';
 import { ReasonCode } from '../errors/codes.js';
 import type { ErrorEnvelope, ValidationErrorEnvelope } from '../errors/types.js';
@@ -156,6 +165,38 @@ export function registerErrorMapper(app: FastifyInstance): void {
       return reply.status(409).send(envelope(error));
     }
 
+    // Fastify's own schema validation (body/params/querystring/headers). The Zod type provider
+    // raises a FastifyError carrying each ZodIssue — NOT a DomainValidationError — so without
+    // this branch every invalid request would hit the 500 fallback. Same 400 +
+    // validation_errors shape as DomainValidationError: clients can't tell which layer rejected.
+    if (hasZodFastifySchemaValidationErrors(error)) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Validation failed',
+        reason_code: ReasonCode.ValidationFailed,
+        validation_errors: error.validation.map((v) => v.params.issue),
+      } satisfies ValidationErrorEnvelope);
+    }
+
+    // Any other 4xx Fastify raises before a handler runs — malformed JSON (400), body too
+    // large (413), unsupported content type (415). Fastify sets statusCode on these; the
+    // ExtendableError classes never do, so this can't capture a domain error. A 5xx
+    // statusCode deliberately falls through to the fallback below. `error` is `unknown` in
+    // Fastify 5's setErrorHandler types, so narrow before reading statusCode/message.
+    if (
+      error instanceof Error &&
+      'statusCode' in error &&
+      typeof error.statusCode === 'number' &&
+      error.statusCode >= 400 &&
+      error.statusCode < 500
+    ) {
+      return reply.status(error.statusCode).send({
+        success: false,
+        message: error.message,
+        reason_code: ReasonCode.RequestRejected,
+      } satisfies ErrorEnvelope);
+    }
+
     // Fallback — 500. Not a formality: this is what guarantees a genuine bug (a TypeError
     // from your own code, an unguarded null) still surfaces as a plain 500 instead of being
     // absorbed or misreported. Anything not explicitly classified above drops through here.
@@ -179,12 +220,19 @@ Handlers **throw** custom error classes. They never construct error responses.
 
 ```typescript
 // ✅ Correct — throw; typedErrorMapper owns status + envelope
-app.get('/workitems/:id', { schema: { params: WorkItemIdParamSchema } }, async (request) => {
-  const item = await service.getById(workItemIdFrom(request.params.id));
-  // service throws NotFoundError if not found — propagates to typedErrorMapper
-  return item;
-});
+app.get(
+  '/workitems/:id',
+  { schema: { params: WorkItemIdParamSchema, response: { 200: WorkItemSchema } } },
+  async (request) => {
+    const item = await service.getById(workItemIdFrom(request.params.id));
+    // service throws NotFoundError if not found — propagates to typedErrorMapper
+    return item;
+  },
+);
 ```
+
+> Every route declares `schema.response` — `enforceRouteSchemas()` (`reference/service-app.md`)
+> fails `app.ready()` for any route without one.
 
 `throw err` is the Fastify equivalent of Express's `next(err)` — Fastify routes the thrown error
 to `setErrorHandler` automatically.
@@ -281,7 +329,7 @@ Name it `handleXError` where X is the upstream (e.g. `handleStripeError`).
 ```typescript
 // src/errors/domain.ts — alongside the other error classes
 export class UpstreamError extends ExtendableError {
-  readonly reason_code = ReasonCode.UpstreamFailure as const;
+  readonly reason_code = ReasonCode.UpstreamFailure;
 
   constructor(upstream: string, cause: unknown) {
     super(`${upstream} request failed`);

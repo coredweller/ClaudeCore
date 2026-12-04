@@ -5,6 +5,7 @@
 ```
 my-api/
 ├── package.json
+├── .npmrc                        # save-exact=true — npm install writes exact pins, never ^
 ├── tsconfig.json                 # Build config — src/ only, outputs to dist/
 ├── tsconfig.test.json            # Type-check config — includes src/ + test/ for ESLint
 ├── vitest.config.ts
@@ -70,7 +71,7 @@ Which reference file owns each of these: see the Reference Files table in `SKILL
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
     "build": "tsc --project tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
@@ -113,6 +114,17 @@ Which reference file owns each of these: see the Reference Files table in `SKILL
 > cache miss, Docker layer rebuild) resolve a newer minor than what was last tested; `npm ci`
 > respects the lockfile but not every workflow uses it. Exact pins make each bump a reviewable
 > diff line.
+>
+> **Enforced by `.npmrc`, not by memory.** Commit this file next to `package.json`:
+>
+> ```ini
+> save-exact=true
+> ```
+>
+> With it, `npm install <pkg>` writes `"pkg": "1.2.3"` instead of `"^1.2.3"`. It does not
+> rewrite ranges already present, so any `^`/`~` that reaches `package.json` (hand-edited, or
+> copied from a snippet) is still a violation — every package snippet in this skill's
+> reference files uses exact pins too.
 >
 > **Constraints when bumping.** `@vitest/coverage-v8` MUST equal `vitest` exactly — its own
 > peer range pins the identical version string, not a range. `typescript-eslint@8`'s peer range
@@ -186,6 +198,13 @@ export default defineConfig({
   test: {
     environment: 'node',
     restoreMocks: true,
+    // src/config.ts parses process.env at import time, and loadApp() imports it (via
+    // logger.ts and db.ts), so integration tests crash on import without these. No test
+    // connects: loadApp() never calls initDb(). Values are inert placeholders, not secrets.
+    env: {
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgres://unused:unused@localhost:5432/unused',
+    },
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
@@ -220,7 +239,9 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   DB_POOL_MAX: z.coerce.number().int().positive().default(10),
   DB_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
-  DATABASE_SSL: z.coerce.boolean().default(false),
+  // NOT z.coerce.boolean(): that is Boolean(value), so the string 'false' becomes true.
+  // Only the exact strings 'true'/'false' are accepted; anything else fails startup.
+  DATABASE_SSL: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 });
 
 // Throws at startup if required env vars are missing or invalid.
@@ -271,6 +292,11 @@ DB_POOL_MAX=10
 DB_IDLE_TIMEOUT_MS=30000
 DATABASE_SSL=false
 ```
+
+> Copy to `.env` (git-ignored — it holds credentials). `npm run dev` loads it through tsx's
+> `--env-file-if-exists=.env`; with no `.env` it warns and continues, and `config.ts` then fails
+> fast naming the missing variable. `npm start` loads nothing — in production the orchestrator
+> (Docker, K8s) supplies the environment. Tests get their env from `vitest.config.ts`.
 
 ---
 
@@ -350,6 +376,25 @@ export default tseslint.config(
       // Unused vars are bugs; prefix with _ to intentionally ignore
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       '@typescript-eslint/no-floating-promises': 'error',
+      // Immutability: a class member that is never reassigned must be declared `readonly`.
+      '@typescript-eslint/prefer-readonly': 'error',
+      // `x!` asserts non-null without proof — narrow with a check instead.
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      // No swallowed errors. Core `no-empty` is NOT enough: it allows a block that contains a
+      // comment, so `catch { /* nothing */ }` would pass. These selectors flag the block
+      // regardless of comments. A catch must log and rethrow, or return an error state.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CatchClause > BlockStatement[body.length=0]',
+          message: 'Empty catch block — log the error and rethrow, or return an error state.',
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='catch'] > :function > BlockStatement[body.length=0]",
+          message: 'Empty .catch() handler — log the error and rethrow, or return an error state.',
+        },
+      ],
     },
   },
   // ── Test-scoped override ───────────────────────────────────────────────────

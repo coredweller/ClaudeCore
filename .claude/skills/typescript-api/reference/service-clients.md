@@ -10,8 +10,8 @@ Uses Node's built-in `fetch` (no `node-fetch`). One added package:
 
 ```json
 // package.json — dependencies / devDependencies
-"opossum": "^8.1.0"
-"@types/opossum": "^8.1.0"
+"opossum": "8.5.0"
+"@types/opossum": "8.1.9"
 ```
 
 ---
@@ -28,7 +28,7 @@ import { ReasonCode } from '../errors/codes.js';
 
 // 5xx from upstream — upstream server is broken; our gateway failed
 export class GatewayError extends ExtendableError {
-  readonly reason_code = ReasonCode.BadGateway as const;
+  readonly reason_code = ReasonCode.BadGateway;
 
   constructor(upstream: string, cause: unknown) {
     super(`Upstream '${upstream}' is unavailable`);
@@ -38,7 +38,7 @@ export class GatewayError extends ExtendableError {
 
 // Network failure — timeout, ECONNREFUSED, DNS resolution failure
 export class NetworkError extends ExtendableError {
-  readonly reason_code = ReasonCode.BadGateway as const;
+  readonly reason_code = ReasonCode.BadGateway;
 
   constructor(upstream: string, cause: unknown) {
     super(`Network failure calling upstream '${upstream}'`);
@@ -49,7 +49,7 @@ export class NetworkError extends ExtendableError {
 // 4xx from upstream — upstream rejected our request (bad params, rate limit, etc.)
 // upstreamStatus preserved so typedErrorMapper can pass it through to the caller
 export class UpstreamClientError extends ExtendableError {
-  readonly reason_code = ReasonCode.UpstreamRejected as const;
+  readonly reason_code = ReasonCode.UpstreamRejected;
   readonly upstreamStatus: number;
 
   constructor(upstream: string, upstreamStatus: number, message: string) {
@@ -61,7 +61,7 @@ export class UpstreamClientError extends ExtendableError {
 // Upstream returned 401/403 when WE are the authenticated client — credential
 // misconfiguration. Never surfaced as 4xx: this is our config bug, not a caller error.
 export class CredentialError extends ExtendableError {
-  readonly reason_code = ReasonCode.InternalError as const;
+  readonly reason_code = ReasonCode.InternalError;
 
   constructor(upstream: string) {
     super(`Credential failure calling upstream '${upstream}' — check API key config`);
@@ -128,9 +128,14 @@ response — `throw` in a Fastify handler hands the error to the single register
 
 ```typescript
 // ✅ No knowledge of Stripe, GatewayError, or any upstream-specific type
-app.post('/charges', { schema: { body: ChargeRequestSchema } }, async (request) => {
-  return paymentService.charge(request.body.amount, request.body.currency);
-});
+// ChargeRequestSchema / ChargeResponseSchema live in validation-schema/charges.schema.ts
+app.post(
+  '/charges',
+  { schema: { body: ChargeRequestSchema, response: { 200: ChargeResponseSchema } } },
+  async (request) => {
+    return paymentService.charge(request.body.amount, request.body.currency);
+  },
+);
 
 // ❌ Forbidden — duplicates the mapper inside the handler
 app.post('/charges', ..., async (request, reply) => {
@@ -298,9 +303,20 @@ export function classifyUpstreamError(err: unknown, upstream: string): never {
     throw err;
   }
 
-  // Circuit breaker open — opossum rejects with code 'EOPENBREAKER'
-  if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'EOPENBREAKER') {
+  // opossum's own rejections carry a `code`. `'code' in err` narrows without a type assertion.
+  const code = typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined;
+
+  // Circuit breaker open — upstream is considered down
+  if (code === 'EOPENBREAKER') {
     throw new GatewayError(upstream, err);
+  }
+
+  // Breaker timeout — opossum rejects with ETIMEDOUT when `timeout` elapses before the call
+  // settles. The breaker and fetch share STRIPE_TIMEOUT_MS and the breaker's timer starts
+  // first, so this usually wins the race against the AbortController. It is an upstream
+  // timeout, not our bug: without this branch it would be rethrown as unknown → 500.
+  if (code === 'ETIMEDOUT') {
+    throw new NetworkError(upstream, err);
   }
 
   // Unknown error — rethrow the original unchanged: same type, message, and stack.
@@ -328,7 +344,7 @@ async charge(amount: number, currency: string): Promise<ChargeResult> {
 | Error thrown | HTTP status | Notes |
 |---|---|---|
 | `GatewayError` | 502 | Upstream 5xx, or breaker open |
-| `NetworkError` | 502 | Timeout, ECONNREFUSED |
+| `NetworkError` | 502 | Timeout (fetch abort or breaker `ETIMEDOUT`), ECONNREFUSED |
 | `UpstreamClientError` | `error.upstreamStatus` | 4xx passthrough |
 | `CredentialError` | 500 | Config bug — no details surfaced |
 | Unknown (rethrown) | 500 | typedErrorMapper fallback |

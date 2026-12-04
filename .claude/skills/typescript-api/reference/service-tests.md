@@ -267,10 +267,12 @@ describe('createHealthRouter', () => {
 
 ```typescript
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
-import { loadApp } from '../../src/app.js';
+import { enforceRouteSchemas, loadApp } from '../../src/app.js';
 import type { IWorkItemService } from '../../src/services/work-item.service.interface.js';
 import { NotFoundError, DomainValidationError } from '../../src/errors/domain.js';
+import { ReasonCode } from '../../src/errors/codes.js';
 import { createWorkItem, newWorkItemId } from '../../src/domain/work-item.js';
 import type { WorkItem, WorkItemId } from '../../src/domain/work-item.js';
 
@@ -327,6 +329,37 @@ describe('POST /api/v1/workitems', () => {
     });
 
     expect(response.statusCode).toBe(400);
+  });
+
+  // Fastify's validation error is not a DomainValidationError — typedErrorMapper has a
+  // dedicated branch for it. Without that branch these would be 500s, not 400s.
+  it('400 envelope carries the Zod issues as validation_errors', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/workitems',
+      payload: { title: '' },
+    });
+
+    expect(response.json()).toMatchObject({
+      success: false,
+      reason_code: ReasonCode.ValidationFailed,
+      validation_errors: [expect.objectContaining({ path: ['title'] })],
+    });
+  });
+
+  it('400 RequestRejected for malformed JSON (Fastify 4xx passthrough)', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/workitems',
+      headers: { 'content-type': 'application/json' },
+      payload: '{not json',
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({
+      success: false,
+      reason_code: ReasonCode.RequestRejected,
+    });
   });
 });
 
@@ -404,6 +437,67 @@ describe('DELETE /api/v1/workitems/:id', () => {
     });
 
     expect(response.statusCode).toBe(expected);
+  });
+});
+
+// ── Route schema guard ────────────────────────────────────────────────────────
+// loadApp() calls enforceRouteSchemas(), so every suite above already fails at ready() if a
+// real route lacks a schema. These tests pin the guard's own contract on a bare instance.
+// Plugins are callback-style (instance, _opts, done), matching the real routers — the guard
+// collects violations in onRoute and fails in onReady precisely because a throw inside a
+// callback-style plugin would escape as an uncaught exception instead of a rejection.
+describe('enforceRouteSchemas', () => {
+  function buildGuardedApp() {
+    const app = Fastify();
+    enforceRouteSchemas(app);
+    return app;
+  }
+
+  it('fails ready() listing every route without schema.response', async () => {
+    const app = buildGuardedApp();
+    app.get('/a', () => ({ ok: true }));
+    app.post('/b', () => ({ ok: true }));
+
+    await expect(app.ready()).rejects.toThrow(/GET \/a.*POST \/b/);
+  });
+
+  it('covers routes in callback-style plugins under a prefix, naming the full URL', async () => {
+    const app = buildGuardedApp();
+    await app.register(
+      (instance, _opts, done) => {
+        instance.get('/unvalidated', () => ({ ok: true }));
+        done();
+      },
+      { prefix: '/api/v1' },
+    );
+
+    await expect(app.ready()).rejects.toThrow('GET /api/v1/unvalidated');
+  });
+
+  it('passes a route that declares schema.response', async () => {
+    const app = buildGuardedApp();
+    app.get('/ok', { schema: { response: { 200: { type: 'object' } } } }, () => ({}));
+
+    await expect(app.ready()).resolves.toBeDefined();
+    await app.close();
+  });
+
+  it('exempts the unprefixed health probes only', async () => {
+    const probes = buildGuardedApp();
+    probes.get('/live', () => ({ status: 'ok' }));
+    await expect(probes.ready()).resolves.toBeDefined();
+    await probes.close();
+
+    // Same path under a prefix is a feature route, not a probe — not exempt.
+    const prefixed = buildGuardedApp();
+    await prefixed.register(
+      (instance, _opts, done) => {
+        instance.get('/live', () => ({ status: 'ok' }));
+        done();
+      },
+      { prefix: '/api/v1' },
+    );
+    await expect(prefixed.ready()).rejects.toThrow('GET /api/v1/live');
   });
 });
 ```

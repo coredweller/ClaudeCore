@@ -10,7 +10,7 @@ Load this reference when the service emits **custom application metrics** to Dat
 
 ```json
 // package.json — dependencies (add)
-"hot-shots": "^10.0.0"
+"hot-shots": "10.2.1"
 ```
 
 ---

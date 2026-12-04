@@ -70,7 +70,7 @@ npm run db:studio    # Drizzle Studio (visual DB browser)
 |---------|----------------|
 | Domain IDs | Branded type: `type WorkItemId = string & { readonly _brand: 'WorkItemId' }` |
 | Two `*.schema.ts` directories | `validation-schema/<feature>.schema.ts` = Zod, HTTP layer (`*Schema` naming, `z.infer` types). `schema/<feature>.schema.ts` = Drizzle tables, DB layer. Same filename, different directory — the import path says which layer you're in |
-| Validation (automatic) | Fastify's type provider validates `{ schema: { body, params, ... } }` from the `validation-schema/` Zod schema — no parse call in the handler |
+| Validation (automatic) | Fastify's type provider validates `{ schema: { body, params, ... } }` from the `validation-schema/` Zod schema — no parse call in the handler. Every route declares `schema.response`; `enforceRouteSchemas()` in `loadApp()` fails `ready()` otherwise (health probes exempt) |
 | Validation (manual) | Shape A `validation/<feature>-request.ts` parses `unknown` → typed DTO, throws `DomainValidationError` — OR — Shape B `.safeParse()` + `sendValidationError()`. Either way, raw Zod never appears in the handler body |
 | Result type | `type Result<T, E = ExtendableError> = \| { ok: true; value: T } \| { ok: false; error: E }` — internal use only |
 | Service return | Throw custom error class on failure; return value directly on success |
