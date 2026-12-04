@@ -9,7 +9,7 @@ my-api/
 ├── tsconfig.json                 # Build config — src/ only, outputs to dist/
 ├── tsconfig.test.json            # Type-check config — includes src/ + test/ for ESLint
 ├── vitest.config.ts
-├── eslint.config.js              # ESLint 9 flat config (root rules + test-scoped override)
+├── eslint.config.js              # ESLint 10 flat config (root rules + test-scoped override)
 ├── .prettierrc.json
 ├── .prettierignore               # dist/, migrations/ — generated output, not source
 ├── .env.example
@@ -45,7 +45,8 @@ my-api/
 │   ├── validation-schema/        # Zod schemas (HTTP layer)
 │   │   └── work-items.schema.ts
 │   └── schema/                   # Drizzle table definitions (DB layer) — same filename,
-│       └── work-items.schema.ts  # different directory; the import path names the layer
+│       ├── work-items.schema.ts  # different directory; the import path names the layer
+│       └── index.ts              # barrel — db.ts imports the whole schema from here
 ├── migrations/                   # drizzle-kit generated SQL
 └── test/
     ├── unit/
@@ -86,26 +87,28 @@ Which reference file owns each of these: see the Reference Files table in `SKILL
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
-    "@fastify/sensible": "6.0.4",
-    "fastify-type-provider-zod": "4.0.2",
-    "drizzle-orm": "0.44.7",
-    "fastify": "5.11.2",
-    "pg": "8.22.0",
-    "pino": "9.14.0",
-    "zod": "3.25.76"
+    "@fastify/sensible": "6.0.8",
+    "@fastify/swagger": "9.9.5",
+    "drizzle-orm": "0.45.4",
+    "fastify": "5.12.8",
+    "fastify-type-provider-zod": "7.0.0",
+    "openapi-types": "12.1.3",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "24.13.3",
-    "@types/pg": "8.20.4",
-    "@vitest/coverage-v8": "3.2.7",
-    "drizzle-kit": "0.30.6",
-    "eslint": "9.39.5",
-    "pino-pretty": "13.1.3",
-    "prettier": "3.9.6",
-    "typescript-eslint": "8.66.0",
-    "tsx": "4.23.6",
-    "typescript": "5.9.3",
-    "vitest": "3.2.7"
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "drizzle-kit": "0.31.11",
+    "eslint": "10.16.0",
+    "pino-pretty": "13.2.0",
+    "prettier": "3.10.2",
+    "typescript-eslint": "8.74.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }
 ```
@@ -126,13 +129,24 @@ Which reference file owns each of these: see the Reference Files table in `SKILL
 > copied from a snippet) is still a violation — every package snippet in this skill's
 > reference files uses exact pins too.
 >
-> **Constraints when bumping.** `@vitest/coverage-v8` MUST equal `vitest` exactly — its own
-> peer range pins the identical version string, not a range. `typescript-eslint@8`'s peer range
-> is `typescript >=4.8.4 <6.1.0`, so TypeScript 7 breaks linting. The versions above are the
-> highest release within each major this skill documents in prose (Fastify v5, Zod v3, ESLint 9
-> flat config, typescript-eslint v8, Vitest 3, TS 5.x); moving a major invalidates
-> version-specific explanations elsewhere in this file. Re-verify against the registry — don't
-> assume these stay current.
+> **Constraints when bumping.** Every pin above is the latest stable release except two, each
+> held back by a hard constraint:
+>
+> - **`typescript` stays on 6.0.x.** `typescript-eslint` (latest 8.x) declares
+>   `typescript >=4.8.4 <6.1.0`; TypeScript 7 breaks type-aware linting, which is what enforces
+>   `no-floating-promises`, `prefer-readonly`, and the other rules in `eslint.config.js`. Move to
+>   7 only once a `typescript-eslint` release widens that range.
+> - **`@types/node` tracks the runtime major (24), not the newest types.** The service runs on
+>   Node 24 (`engines`, the Docker base image); `@types/node@26` would type-check APIs that
+>   don't exist at runtime.
+>
+> Also: `@vitest/coverage-v8` MUST equal `vitest` exactly (its peer range is the identical
+> version string). `fastify-type-provider-zod@7` requires `zod >=4.1.5` and lists
+> `@fastify/swagger` + `openapi-types` as **non-optional** peers — it references them from its
+> type declarations only, but npm installs them either way, so they're pinned explicitly in
+> `dependencies` rather than left to float as unpinned transitive peers. Prose elsewhere in this
+> skill assumes these majors: Fastify v5, Zod v4, ESLint 10 flat config, typescript-eslint v8,
+> Vitest 5, TypeScript 6.0. Re-verify against the registry — don't assume these stay current.
 
 ---
 
@@ -197,6 +211,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    // Both are needed on Vitest 4+: restoreMocks now only restores vi.spyOn() spies, so
+    // clearMocks is what wipes vi.fn() call history between tests.
+    clearMocks: true,
     restoreMocks: true,
     // src/config.ts parses process.env at import time, and loadApp() imports it (via
     // logger.ts and db.ts), so integration tests crash on import without these. No test
@@ -217,10 +234,14 @@ export default defineConfig({
 > Vitest resolves `.js` extension imports to `.ts` sources automatically — no alias config.
 > `environment: 'node'` makes `crypto.randomUUID()` and other Node globals available.
 >
-> `restoreMocks: true` calls `vi.restoreAllMocks()` before every test, preventing call history
-> or return-value overrides from leaking between tests. **It has a sharp edge with
-> `vi.mock()`-factory mocks** — they revert to a no-op, not to the factory's implementation. See
-> `reference/service-tests.md` for the `beforeEach` re-arm this requires.
+> Before every test, `clearMocks` clears each mock's recorded calls but keeps its
+> implementation, and `restoreMocks` puts `vi.spyOn()` targets back to their originals. So a stub
+> configured once in `beforeAll` (or in a `vi.mock()` factory) keeps working in every test, and a
+> `toHaveBeenCalledOnce()` only counts calls from the current test.
+>
+> This changed in Vitest 4: on Vitest 3, `restoreMocks` alone also reset every `vi.fn()` to a
+> no-op before each test, silently breaking stubs set up in `beforeAll`. Don't copy test setup
+> written for Vitest 3 that "re-arms" mocks in a `beforeEach` — it's no longer needed.
 
 ---
 
@@ -240,8 +261,8 @@ const envSchema = z.object({
   DB_POOL_MAX: z.coerce.number().int().positive().default(10),
   DB_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   // NOT z.coerce.boolean(): that is Boolean(value), so the string 'false' becomes true.
-  // Only the exact strings 'true'/'false' are accepted; anything else fails startup.
-  DATABASE_SSL: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  // z.stringbool() parses 'true'/'false' (also 1/0, yes/no, on/off); anything else fails startup.
+  DATABASE_SSL: z.stringbool().default(false),
 });
 
 // Throws at startup if required env vars are missing or invalid.
@@ -347,9 +368,10 @@ export default defineConfig({
 
 ```javascript
 // @ts-check
+import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
-export default tseslint.config(
+export default defineConfig(
   // ── Root rules: all source and test TypeScript files ───────────────────────
   {
     files: ['src/**/*.ts', 'test/**/*.ts'],
@@ -411,9 +433,12 @@ export default tseslint.config(
 );
 ```
 
-> ESLint 9 is **flat config only** — never create `.eslintrc.js` or `test/.eslintrc.js`;
-> ESLint 9 doesn't load them and they become dead config. The legacy "root vs. tests" file split
+> ESLint 10 is **flat config only** — never create `.eslintrc.js` or `test/.eslintrc.js`;
+> ESLint 10 doesn't load them and they become dead config. The legacy "root vs. tests" file split
 > is expressed above as two objects in the same exported array.
+>
+> `defineConfig()` comes from ESLint core (`eslint/config`). `tseslint.config()` is deprecated in
+> its favor — don't use it; `extends` inside a `defineConfig()` object does the same job.
 >
 > `typescript-eslint` v8 is the unified package replacing the `@typescript-eslint/parser` +
 > `@typescript-eslint/eslint-plugin` pair. `recommendedTypeChecked` needs type information, so
@@ -476,12 +501,18 @@ RUN npm ci --omit=dev --ignore-scripts
 COPY --from=build /app/dist ./dist
 COPY migrations/ ./migrations/
 
+# Drop root. The base image ships a `node` user (uid 1000). App files stay root-owned and
+# world-readable, so a compromised process can't modify its own code.
+USER node
+
 EXPOSE 3000
 ENTRYPOINT ["node", "dist/server.js"]
 ```
 
 > The `build` stage type-checks before compiling — a bad type is a failed image. The `runtime`
-> stage installs production deps only.
+> stage installs production deps only and runs as the non-root `node` user. Port 3000 is
+> above 1024, so no root privilege is needed to bind it. If the service must write to disk,
+> `COPY --chown=node:node` only the directory it writes to.
 
 ---
 

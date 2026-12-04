@@ -10,7 +10,7 @@ Uses Node's built-in `fetch` (no `node-fetch`). One added package:
 
 ```json
 // package.json — dependencies / devDependencies
-"opossum": "8.5.0"
+"opossum": "10.0.0"
 "@types/opossum": "8.1.9"
 ```
 
@@ -87,23 +87,24 @@ export const ReasonCode = {
 
 Insert these branches into the existing function in `src/middleware/typedErrorMapper.ts`
 (`reference/service-errors.md`) — **after** the `ConflictError` branch, **before** the 500
-fallback. Everything else in that function is unchanged; there is no second copy of it.
+fallback. Everything else in that function is unchanged; there is no second copy of it. Reply
+through its `respond()` helper like every other branch, so the log level follows the status.
 
 ```typescript
 import { GatewayError, NetworkError, UpstreamClientError, CredentialError } from '../clients/errors.js';
 
     if (error instanceof GatewayError || error instanceof NetworkError) {
-      return reply.status(502).send(envelope(error));
+      return respond(502, envelope(error));
     }
 
     if (error instanceof UpstreamClientError) {
       // 4xx passthrough — preserve upstream status; envelope shape stays consistent
-      return reply.status(error.upstreamStatus).send(envelope(error));
+      return respond(error.upstreamStatus, envelope(error));
     }
 
     if (error instanceof CredentialError) {
       // Config bug — never expose credential details; return generic 500
-      return reply.status(500).send({
+      return respond(500, {
         success: false,
         message: 'Internal server error',
         reason_code: ReasonCode.InternalError,
@@ -151,21 +152,35 @@ app.post('/charges', ..., async (request, reply) => {
 
 ## Typed Request Helper
 
-One file per upstream. The private `request<T>()` helper owns the fetch lifecycle, timeout, and
-error classification; per-operation raw functions call it with typed return values.
+One file per upstream. The private `request()` helper owns the fetch lifecycle, timeout, error
+classification, and **parsing**: every response body is untrusted input, so it is validated
+against a Zod schema at this boundary (code-standards.md, Type Safety) — never cast with
+`as T`. A 2xx whose body doesn't match the schema means the upstream changed or is broken; it
+becomes a `GatewayError` (502) instead of unchecked data flowing into the service.
 
 ```typescript
 // src/clients/stripe.ts
 import CircuitBreaker from 'opossum';
+import { z } from 'zod';
 import { config } from '../config.js';
 import { GatewayError, NetworkError, UpstreamClientError, CredentialError } from './errors.js';
 
-export interface ChargeResult { id: string; amount: number; currency: string }
-export interface RefundResult  { id: string; chargeId: string }
+// Only the fields this service reads. z.object() strips unknown keys, so upstream additions
+// never leak through; a missing or mistyped field fails the parse.
+const ChargeResultSchema = z.object({ id: z.string(), amount: z.number(), currency: z.string() });
+const RefundResultSchema = z.object({ id: z.string(), chargeId: z.string() });
+const UpstreamErrorBodySchema = z.object({ message: z.string() });
+
+export type ChargeResult = z.infer<typeof ChargeResultSchema>;
+export type RefundResult = z.infer<typeof RefundResultSchema>;
 
 const BASE_URL = 'https://api.stripe.com/v1';
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<S extends z.ZodType>(
+  path: string,
+  schema: S,
+  init: RequestInit = {},
+): Promise<z.output<S>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.STRIPE_TIMEOUT_MS);
 
@@ -189,18 +204,28 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       throw new GatewayError('Stripe', new Error(`HTTP ${res.status}`));
     }
 
-    // Upstream rejected our request — read the error body for context
+    // Upstream rejected our request — read the error body for context. A non-JSON body
+    // resolves to undefined, fails the parse, and the status text is used instead.
     if (!res.ok) {
-      const body = await res.json().catch(() => ({ message: res.statusText })) as { message?: string };
-      throw new UpstreamClientError('Stripe', res.status, body.message ?? res.statusText);
+      const errorBody = UpstreamErrorBodySchema.safeParse(await res.json().catch(() => undefined));
+      const detail = errorBody.success ? errorBody.data.message : res.statusText;
+      throw new UpstreamClientError('Stripe', res.status, detail);
     }
 
+    let json: unknown;
     try {
-      return await res.json() as T;
+      json = await res.json();
     } catch (parseErr) {
       // 2xx with a non-JSON body — upstream bug, treat as gateway failure
       throw new GatewayError('Stripe', parseErr);
     }
+
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) {
+      // 2xx whose body breaks the contract — never pass unchecked data on
+      throw new GatewayError('Stripe', parsed.error);
+    }
+    return parsed.data;
   } catch (err) {
     // Re-throw already-classified errors unchanged
     if (
@@ -231,19 +256,18 @@ not trip the breaker guarding `/charge`.
 
 ```typescript
 async function chargeRaw(amount: number, currency: string): Promise<ChargeResult> {
-  return request<ChargeResult>('/charges', {
+  return request('/charges', ChargeResultSchema, {
     method: 'POST',
     body: JSON.stringify({ amount, currency }),
   });
 }
 
 async function refundRaw(chargeId: string): Promise<RefundResult> {
-  return request<RefundResult>(`/charges/${chargeId}/refunds`, { method: 'POST' });
+  return request(`/charges/${chargeId}/refunds`, RefundResultSchema, { method: 'POST' });
 }
 
-function makeBreakerOptions<F extends (...args: never[]) => Promise<unknown>>(
-  fn: F,
-): ConstructorParameters<typeof CircuitBreaker<F>>[1] {
+// CircuitBreaker's generics are <argument tuple, resolved value> — not the function type.
+function makeBreakerOptions(): CircuitBreaker.Options {
   return {
     timeout: config.STRIPE_TIMEOUT_MS,
     errorThresholdPercentage: 50,
@@ -254,16 +278,19 @@ function makeBreakerOptions<F extends (...args: never[]) => Promise<unknown>>(
   };
 }
 
-let _chargeBreaker: CircuitBreaker<typeof chargeRaw> | null = null;
-let _refundBreaker: CircuitBreaker<typeof refundRaw> | null = null;
+type ChargeBreaker = CircuitBreaker<Parameters<typeof chargeRaw>, ChargeResult>;
+type RefundBreaker = CircuitBreaker<Parameters<typeof refundRaw>, RefundResult>;
 
-function getChargeBreaker(): CircuitBreaker<typeof chargeRaw> {
-  _chargeBreaker ??= new CircuitBreaker(chargeRaw, makeBreakerOptions(chargeRaw));
+let _chargeBreaker: ChargeBreaker | null = null;
+let _refundBreaker: RefundBreaker | null = null;
+
+function getChargeBreaker(): ChargeBreaker {
+  _chargeBreaker ??= new CircuitBreaker(chargeRaw, makeBreakerOptions());
   return _chargeBreaker;
 }
 
-function getRefundBreaker(): CircuitBreaker<typeof refundRaw> {
-  _refundBreaker ??= new CircuitBreaker(refundRaw, makeBreakerOptions(refundRaw));
+function getRefundBreaker(): RefundBreaker {
+  _refundBreaker ??= new CircuitBreaker(refundRaw, makeBreakerOptions());
   return _refundBreaker;
 }
 
@@ -365,6 +392,15 @@ STRIPE_TIMEOUT_MS:  z.coerce.number().int().positive().default(5_000),
 # .env.example
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_TIMEOUT_MS=5000
+```
+
+`STRIPE_SECRET_KEY` has no default, so also add an inert placeholder to `test.env` in
+`vitest.config.ts` (`reference/service-config.md`) — `config.ts` parses at import time, and
+without it every integration test fails on import with a ZodError. Tests never call Stripe:
+
+```typescript
+// vitest.config.ts — test.env
+STRIPE_SECRET_KEY: 'sk_test_unused',
 ```
 
 ---

@@ -68,10 +68,21 @@ export async function initDb(): Promise<void> {
   _db = drizzle(pool, { schema });
 }
 
+// Idempotent and never throws (code-standards.md, Resource Lifecycle). State is reset BEFORE
+// awaiting end(): a second concurrent call (e.g. SIGINT twice) then sees null and returns
+// instead of calling end() on the same pool again, which pg rejects. A failed end() is logged,
+// not rethrown — this runs during shutdown, where a throw would skip closing later resources.
 export async function closeDb(): Promise<void> {
-  await _pool?.end();
+  const pool = _pool;
   _pool = null;
   _db = null;
+  if (pool === null) return;
+
+  try {
+    await pool.end();
+  } catch (err) {
+    logger.error({ err }, 'closeDb: pool.end() failed');
+  }
 }
 
 export function getDb(): Db {
@@ -150,6 +161,12 @@ export const workItems = pgTable('work_items', {
 // Always infer row types — never write them by hand
 export type WorkItemRow = typeof workItems.$inferSelect;
 export type NewWorkItemRow = typeof workItems.$inferInsert;
+```
+
+```typescript
+// src/schema/index.ts — barrel; db.ts imports `* as schema` from here so drizzle() sees every
+// table. Add one line per new *.schema.ts file.
+export * from './work-items.schema.js';
 ```
 
 Rules:

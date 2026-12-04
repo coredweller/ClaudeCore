@@ -72,19 +72,20 @@ npm run db:studio    # Drizzle Studio (visual DB browser)
 | Two `*.schema.ts` directories | `validation-schema/<feature>.schema.ts` = Zod, HTTP layer (`*Schema` naming, `z.infer` types). `schema/<feature>.schema.ts` = Drizzle tables, DB layer. Same filename, different directory — the import path says which layer you're in |
 | Validation (automatic) | Fastify's type provider validates `{ schema: { body, params, ... } }` from the `validation-schema/` Zod schema — no parse call in the handler. Every route declares `schema.response`; `enforceRouteSchemas()` in `loadApp()` fails `ready()` otherwise (health probes exempt) |
 | Validation (manual) | Shape A `validation/<feature>-request.ts` parses `unknown` → typed DTO, throws `DomainValidationError` — OR — Shape B `.safeParse()` + `sendValidationError()`. Either way, raw Zod never appears in the handler body |
-| Result type | `type Result<T, E = ExtendableError> = \| { ok: true; value: T } \| { ok: false; error: E }` — internal use only |
+| Result type | `type Result<T, E extends ExtendableError = ExtendableError> = \| { readonly ok: true; readonly value: T } \| { readonly ok: false; readonly error: E }` — internal use only; helpers `ok()` / `fail()` in `reference/service-domain.md` |
 | Service return | Throw custom error class on failure; return value directly on success |
 | Router | `createFooRouter(deps: FooDeps): FastifyPluginCallbackZod` — deps injected (not imported), mounted via `app.register(createFooRouter(deps), { prefix })`. A router with exactly one dependency takes it positionally (`createHealthRouter(checkDb)`) |
 | Health probes + root | `createHealthRouter(checkDb)` mounted unprefixed, outside `/api/v1` — `/`, `/live`, `/startup` answer immediately with no dependency check; `/ready` awaits `checkDb()`, returns 503 (not an `ErrorEnvelope`) if unreachable |
 | Route handler | `throw new XError(...)` on failure; `return value` on success — **never** `reply.status(4xx).send(...)` |
 | Error envelope | `{ success: false, message: string, reason_code: number }` — all errors, every status code |
 | typedErrorMapper | `app.setErrorHandler(...)` in `loadApp()` — sole place for class→status mapping; no `instanceof` in routes |
-| Validation extension | `validation_errors: ZodIssue[]` — the **one** sanctioned field added to `ErrorEnvelope` |
+| Validation extension | `validation_errors: ValidationIssue[]` (`{ path, code, message }`, `path` a JSON pointer like `/title`) — the **one** sanctioned field added to `ErrorEnvelope` |
 | Repository | Interface + Drizzle implementation; methods accept `db: DbClient` as first param — never call `getDb()` internally |
 | DB lifecycle | `initDb()` in `server.ts` after `loadApp()`; `getDb()` throws if called before init; `closeDb()` on SIGTERM |
 | Transaction ownership | Service calls `getDb().transaction(tx => ...)`; passes `tx` to every repository method in the boundary |
 | DbClient type | `type DbClient = Db \| TX` — extracted from `Parameters<Parameters<Db['transaction']>[0]>[0]`; enables transparent TX participation |
 | Config | `z.object({...}).parse(process.env)` — every key backed by a real env var, every credential `sensitive: true` in `fieldMeta`, redacted via `getProperties()`; never log or serialize `config` directly |
+| Error log level | `typedErrorMapper` logs 4xx at `warn` (caller's mistake, routine) and 5xx at `error` (ours — what alerts fire on) |
 | Logging | `request.log.info({ workItemId }, 'message')` — structured, never string interpolation. Routes accumulate a `logFields` object and emit one summary line at the end of the success path, additive to the service's own `debug`/`warn`/`info` calls |
 
 ## Reference Files

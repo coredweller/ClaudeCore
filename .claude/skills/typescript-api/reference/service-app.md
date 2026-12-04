@@ -18,10 +18,9 @@ import { config } from './config.js';
 
 export const logger = pino({
   level: config.LOG_LEVEL,
-  transport:
-    config.NODE_ENV === 'development'
-      ? { target: 'pino-pretty' }
-      : undefined,
+  // Spread, not `transport: cond ? {...} : undefined` — under exactOptionalPropertyTypes an
+  // optional option can be omitted but not set to undefined.
+  ...(config.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty' } } : {}),
 });
 ```
 

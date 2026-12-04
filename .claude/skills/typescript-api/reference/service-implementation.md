@@ -147,13 +147,15 @@ Shapes").
 import { z } from 'zod';
 
 export const WorkItemSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   title: z.string(),
   createdAt: z.date(),
 });
 export type WorkItemDto = z.infer<typeof WorkItemSchema>;
 
-export const ListWorkItemsResponseSchema = z.array(WorkItemSchema);
+// .readonly() so the service's `readonly WorkItem[]` can be returned as-is — a plain z.array()
+// types the response as a mutable array, which a readonly array isn't assignable to.
+export const ListWorkItemsResponseSchema = z.array(WorkItemSchema).readonly();
 
 export const CreateWorkItemSchema = z.object({
   title: z.string().min(1, 'Title is required').max(200, 'Title must not exceed 200 characters'),
@@ -161,11 +163,16 @@ export const CreateWorkItemSchema = z.object({
 export type CreateWorkItemDto = z.infer<typeof CreateWorkItemSchema>;
 
 export const WorkItemIdParamSchema = z.object({
-  id: z.string().uuid('Invalid work item ID format'),
+  id: z.uuid('Invalid work item ID format'),
 });
 export type WorkItemIdParamDto = z.infer<typeof WorkItemIdParamSchema>;
 ```
 
+> `z.uuid()` is strict in Zod 4: it enforces RFC 9562 version (1–8) and variant (8/9/a/b)
+> digits, so a hand-made id like `00000000-0000-0000-0000-000000000001` is a 400. Generate
+> fixtures with `newWorkItemId()` (`crypto.randomUUID()`). Use `z.guid()` only if an upstream
+> genuinely issues non-RFC ids.
+>
 > The exported inferred types are for call sites outside Fastify's own inference (a client SDK,
 > a non-route consumer). Route handlers never need them — `fastify-type-provider-zod` infers
 > `request.body`/`request.params` from the schemas passed into `{ schema: {...} }`.

@@ -26,7 +26,18 @@ await server.listen({ port: config.PORT, host: '0.0.0.0' });
 
 server.log.info({ port: config.PORT }, 'Server started');
 
+// Mutable by necessity: the one piece of process-wide state that makes shutdown run once.
+let shuttingDown = false;
+
 async function shutdown(signal: string): Promise<void> {
+  // A second signal (Ctrl-C pressed twice, or SIGTERM followed by SIGINT) must not start a
+  // second teardown racing the first. The force-exit timer from the first call still bounds
+  // how long the process can hang.
+  if (shuttingDown) {
+    server.log.warn({ signal }, 'Shutdown already in progress — ignoring signal');
+    return;
+  }
+  shuttingDown = true;
   server.log.info({ signal }, 'Shutdown signal received');
 
   const forceExit = setTimeout(() => {
@@ -61,6 +72,7 @@ process.on('SIGINT',  () => void shutdown('SIGINT'));
 | Step | Why |
 |------|-----|
 | `migrate()` after `initDb()` | Needs a live pool, so it can't run in `loadApp()` (no DB access there) or before `initDb()`. Runs before `listen()` so the process never accepts traffic against an unmigrated schema. `NODE_ENV=test` never runs `server.ts` at all, but the guard makes the intent explicit. |
+| `shuttingDown` guard | Signals can arrive more than once. Without the guard a second signal runs `server.close()` and `closeDb()` again while the first teardown is mid-flight. `closeDb()` is idempotent on its own, but the guard keeps the whole sequence single-run. |
 | `closeIdleConnections()` | HTTP/1.1 keep-alive clients hold sockets open between requests. `server.close()` only stops new accepts — idle sockets never finish on their own, so without this it hangs forever. |
 | `await server.close()` | Drains in-flight requests; resolves once all active connections finish or are destroyed. |
 | `await closeDb()` | Returns the pool to the OS. After `server.close()` so no request is still mid-query. |

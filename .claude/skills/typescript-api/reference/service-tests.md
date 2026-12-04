@@ -10,7 +10,6 @@ integration tests (full pipeline via `app.inject()`).
 ```typescript
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'pino';
-import { getDb } from '../../src/db.js';
 import type { DbClient } from '../../src/db.js';
 import type { WorkItem } from '../../src/domain/work-item.js';
 import { newWorkItemId, workItemIdFrom } from '../../src/domain/work-item.js';
@@ -19,18 +18,11 @@ import type { IWorkItemRepository } from '../../src/repositories/work-item.repos
 import { WorkItemService } from '../../src/services/work-item.service.js';
 
 // WorkItemService calls getDb() directly, so mock the module — unit tests never need a real
-// pool. vi.mock() is hoisted above imports, so declaration order doesn't matter. Importing
-// getDb here resolves to the SAME mocked function, which is what lets beforeEach re-arm it.
-vi.mock('../../src/db.js', () => ({ getDb: vi.fn() }));
-
-// restoreMocks: true (vitest.config.ts) resets a vi.mock()-factory vi.fn() to a no-op
-// returning undefined before every test — there's no "original implementation" to restore
-// to. Without this beforeEach, only the FIRST test here would get a real return value from
-// getDb(); every later one would silently get undefined. The value is opaque: repository
-// methods are stubbed too, so nothing inspects its shape — it only satisfies DbClient.
-beforeEach(() => {
-  vi.mocked(getDb).mockReturnValue({} as DbClient);
-});
+// pool. vi.mock() is hoisted above imports, so declaration order doesn't matter. The returned
+// handle is opaque: repository methods are stubbed too, so nothing inspects its shape. The
+// factory's implementation survives every test — clearMocks only clears call history (see
+// vitest.config.ts), so no per-test re-arm is needed.
+vi.mock('../../src/db.js', () => ({ getDb: vi.fn(() => ({})) }));
 
 // ── Stub repository ──────────────────────────────────────────────────────────
 // Stubs take db: DbClient first, matching IWorkItemRepository — a stub written with the old
@@ -268,13 +260,16 @@ describe('createHealthRouter', () => {
 ```typescript
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
-import type { FastifyInstance } from 'fastify';
 import { enforceRouteSchemas, loadApp } from '../../src/app.js';
 import type { IWorkItemService } from '../../src/services/work-item.service.interface.js';
 import { NotFoundError, DomainValidationError } from '../../src/errors/domain.js';
 import { ReasonCode } from '../../src/errors/codes.js';
 import { createWorkItem, newWorkItemId } from '../../src/domain/work-item.js';
 import type { WorkItem, WorkItemId } from '../../src/domain/work-item.js';
+
+// loadApp()'s instance is typed with pino's Logger; a bare `FastifyInstance` annotation uses
+// FastifyBaseLogger and isn't assignable under exactOptionalPropertyTypes. Derive it instead.
+type App = Awaited<ReturnType<typeof loadApp>>;
 
 // Stubs reject with the actual ExtendableError subclass the real service would throw, so
 // registerErrorMapper maps class → status exactly as in production. Each test overrides
@@ -291,7 +286,7 @@ function makeStubService(overrides: Partial<IWorkItemService> = {}): IWorkItemSe
 
 // ── POST /api/v1/workitems ────────────────────────────────────────────────────
 describe('POST /api/v1/workitems', () => {
-  let app: FastifyInstance;
+  let app: App;
 
   beforeAll(async () => {
     const item = createWorkItem('Buy milk');
@@ -333,7 +328,7 @@ describe('POST /api/v1/workitems', () => {
 
   // Fastify's validation error is not a DomainValidationError — typedErrorMapper has a
   // dedicated branch for it. Without that branch these would be 500s, not 400s.
-  it('400 envelope carries the Zod issues as validation_errors', async () => {
+  it('400 envelope lists each failed check as validation_errors', async () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/v1/workitems',
@@ -343,7 +338,7 @@ describe('POST /api/v1/workitems', () => {
     expect(response.json()).toMatchObject({
       success: false,
       reason_code: ReasonCode.ValidationFailed,
-      validation_errors: [expect.objectContaining({ path: ['title'] })],
+      validation_errors: [{ path: '/title', code: 'too_small', message: 'Title is required' }],
     });
   });
 
@@ -365,9 +360,11 @@ describe('POST /api/v1/workitems', () => {
 
 // ── GET /api/v1/workitems/:id ─────────────────────────────────────────────────
 describe('GET /api/v1/workitems/:id', () => {
-  let app: FastifyInstance;
+  let app: App;
   const existingItem: WorkItem = { id: newWorkItemId(), title: 'Walk the dog', createdAt: new Date() };
-  const missingId = '00000000-0000-0000-0000-000000000001';
+  // A valid RFC 9562 UUID no stub knows. Not '00000000-…-000000000001': Zod 4's z.uuid()
+  // rejects that (invalid version/variant digits) with a 400 before the service is reached.
+  const missingId = newWorkItemId();
 
   beforeAll(async () => {
     app = await loadApp({
@@ -408,9 +405,11 @@ describe('GET /api/v1/workitems/:id', () => {
 
 // ── DELETE /api/v1/workitems/:id ──────────────────────────────────────────────
 describe('DELETE /api/v1/workitems/:id', () => {
-  let app: FastifyInstance;
+  let app: App;
   const existingId = newWorkItemId();
-  const missingId = '00000000-0000-0000-0000-000000000001';
+  // A valid RFC 9562 UUID no stub knows. Not '00000000-…-000000000001': Zod 4's z.uuid()
+  // rejects that (invalid version/variant digits) with a 400 before the service is reached.
+  const missingId = newWorkItemId();
 
   beforeAll(async () => {
     app = await loadApp({

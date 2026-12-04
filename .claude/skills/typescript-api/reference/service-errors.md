@@ -8,8 +8,9 @@ Every error response — 4xx and 500 — uses one envelope:
 { "success": false, "message": "...", "reason_code": 1001 }
 ```
 
-The one sanctioned extension is `validation_errors: ZodIssue[]` on validation failures. No other
-field is ever added.
+The one sanctioned extension is `validation_errors: ValidationIssue[]` on validation failures —
+`{ path, code, message }`, where `path` is a JSON pointer (`/title`). No other field is ever
+added.
 
 **The named anti-pattern:** ad-hoc `reply.status(4xx).send({ type, title, status, ... })` in
 route handlers. See Forbidden Patterns.
@@ -25,7 +26,7 @@ src/
 │   ├── codes.ts                # reason_code registry
 │   ├── types.ts                # ErrorEnvelope + ValidationErrorEnvelope
 │   ├── domain.ts               # NotFoundError, DomainValidationError, ConflictError
-│   └── helpers.ts              # sendValidationError()
+│   └── helpers.ts              # toValidationIssues(), sendValidationError()
 └── middleware/
     └── typedErrorMapper.ts     # Fastify setErrorHandler — class → status
 ```
@@ -36,17 +37,24 @@ src/
 
 ```typescript
 // src/errors/types.ts
-import type { ZodIssue } from 'zod';
-
 export interface ErrorEnvelope {
   readonly success: false;
   readonly message: string;
   readonly reason_code: number;
 }
 
+// One failed check. Our own shape, not Zod's: fastify-type-provider-zod (v7+) does not hand
+// the original ZodIssue to the error handler, so both sources — Fastify's schema validation
+// and a manual safeParse — are mapped into this. `path` is a JSON pointer, e.g. '/title'.
+export interface ValidationIssue {
+  readonly path: string;
+  readonly code: string;
+  readonly message: string;
+}
+
 // The one sanctioned extension — only for validation failures
 export interface ValidationErrorEnvelope extends ErrorEnvelope {
-  readonly validation_errors: readonly ZodIssue[];
+  readonly validation_errors: readonly ValidationIssue[];
 }
 ```
 
@@ -88,9 +96,9 @@ export const ReasonCode = {
 ## Domain Error Classes — `src/errors/domain.ts`
 
 ```typescript
-import type { ZodIssue } from 'zod';
 import { ExtendableError } from './ExtendableError.js';
 import { ReasonCode } from './codes.js';
+import type { ValidationIssue } from './types.js';
 
 export class NotFoundError extends ExtendableError {
   readonly reason_code = ReasonCode.NotFound;   // type: 1001
@@ -104,9 +112,9 @@ export class DomainValidationError extends ExtendableError {
   readonly reason_code = ReasonCode.ValidationFailed;  // type: 1002
   // `| undefined`, not `?:` — under exactOptionalPropertyTypes an optional property can't be
   // assigned a possibly-undefined value, which is exactly what the constructor does.
-  readonly validation_errors: readonly ZodIssue[] | undefined;
+  readonly validation_errors: readonly ValidationIssue[] | undefined;
 
-  constructor(message: string, issues?: readonly ZodIssue[]) {
+  constructor(message: string, issues?: readonly ValidationIssue[]) {
     super(message);
     this.validation_errors = issues;
   }
@@ -136,7 +144,13 @@ the surrounding wiring). This is the **only** place that maps error class to HTT
 route handler contains `instanceof` or status logic.
 
 ```typescript
-import type { FastifyInstance } from 'fastify';
+import type {
+  FastifyBaseLogger,
+  FastifyInstance,
+  RawReplyDefaultExpression,
+  RawRequestDefaultExpression,
+  RawServerDefault,
+} from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 import { NotFoundError, DomainValidationError, ConflictError } from '../errors/domain.js';
 import { ReasonCode } from '../errors/codes.js';
@@ -146,35 +160,55 @@ function envelope(err: { message: string; reason_code: number }): ErrorEnvelope 
   return { success: false, message: err.message, reason_code: err.reason_code };
 }
 
-export function registerErrorMapper(app: FastifyInstance): void {
+// Generic over the logger type for the same reason as enforceRouteSchemas() in
+// reference/service-app.md: loadApp()'s instance carries pino's Logger type, a bare Fastify()
+// in tests carries FastifyBaseLogger, and exactOptionalPropertyTypes makes them incompatible.
+export function registerErrorMapper<L extends FastifyBaseLogger>(
+  app: FastifyInstance<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, L>,
+): void {
   app.setErrorHandler((error, request, reply) => {
-    request.log.error({ err: error }, 'Request error');
+    // Every branch replies through respond(), so the log level follows the status: a 4xx is
+    // the caller's mistake and routine (warn); a 5xx is ours and is what alerts fire on (error).
+    function respond(status: number, body: ErrorEnvelope | ValidationErrorEnvelope) {
+      if (status >= 500) {
+        request.log.error({ err: error, status }, 'Request failed');
+      } else {
+        request.log.warn({ err: error, status }, 'Request rejected');
+      }
+      return reply.status(status).send(body);
+    }
 
     if (error instanceof NotFoundError) {
-      return reply.status(404).send(envelope(error));
+      return respond(404, envelope(error));
     }
 
     if (error instanceof DomainValidationError) {
       const body: ValidationErrorEnvelope | ErrorEnvelope = error.validation_errors
         ? { ...envelope(error), validation_errors: [...error.validation_errors] }
         : envelope(error);
-      return reply.status(400).send(body);
+      return respond(400, body);
     }
 
     if (error instanceof ConflictError) {
-      return reply.status(409).send(envelope(error));
+      return respond(409, envelope(error));
     }
 
     // Fastify's own schema validation (body/params/querystring/headers). The Zod type provider
-    // raises a FastifyError carrying each ZodIssue — NOT a DomainValidationError — so without
-    // this branch every invalid request would hit the 500 fallback. Same 400 +
-    // validation_errors shape as DomainValidationError: clients can't tell which layer rejected.
+    // raises a FastifyError — NOT a DomainValidationError — so without this branch every
+    // invalid request would hit the 500 fallback. Each entry is already flattened into
+    // Fastify's shape (instancePath/keyword/message); map it to the same ValidationIssue that
+    // toValidationIssues() produces, so clients can't tell which layer rejected the input.
+    // `message` is optional in Fastify's type; the Zod provider always sets it.
     if (hasZodFastifySchemaValidationErrors(error)) {
-      return reply.status(400).send({
+      return respond(400, {
         success: false,
         message: 'Validation failed',
         reason_code: ReasonCode.ValidationFailed,
-        validation_errors: error.validation.map((v) => v.params.issue),
+        validation_errors: error.validation.map((v) => ({
+          path: v.instancePath,
+          code: v.keyword,
+          message: v.message ?? v.keyword,
+        })),
       } satisfies ValidationErrorEnvelope);
     }
 
@@ -190,7 +224,7 @@ export function registerErrorMapper(app: FastifyInstance): void {
       error.statusCode >= 400 &&
       error.statusCode < 500
     ) {
-      return reply.status(error.statusCode).send({
+      return respond(error.statusCode, {
         success: false,
         message: error.message,
         reason_code: ReasonCode.RequestRejected,
@@ -200,7 +234,7 @@ export function registerErrorMapper(app: FastifyInstance): void {
     // Fallback — 500. Not a formality: this is what guarantees a genuine bug (a TypeError
     // from your own code, an unguarded null) still surfaces as a plain 500 instead of being
     // absorbed or misreported. Anything not explicitly classified above drops through here.
-    return reply.status(500).send({
+    return respond(500, {
       success: false,
       message: 'Internal server error',
       reason_code: ReasonCode.InternalError,
@@ -254,19 +288,22 @@ never branches — same throw-based shape as every other failure path in this sk
 // src/validation/update-work-item-request.ts
 import { z } from 'zod';
 import { DomainValidationError } from '../errors/domain.js';
+import { toValidationIssues } from '../errors/helpers.js';
 
 const UpdateWorkItemRequestSchema = z.object({
   title: z.string().min(1).max(200).optional(),
 });
 
-export interface UpdateWorkItemRequest {
-  title?: string;
-}
+// Inferred, never hand-written — a hand-written twin drifts from the schema.
+export type UpdateWorkItemRequest = z.infer<typeof UpdateWorkItemRequestSchema>;
 
 export function parseUpdateWorkItemRequest(input: unknown): UpdateWorkItemRequest {
   const parsed = UpdateWorkItemRequestSchema.safeParse(input);
   if (!parsed.success) {
-    throw new DomainValidationError('Invalid update work item request', parsed.error.issues);
+    throw new DomainValidationError(
+      'Invalid update work item request',
+      toValidationIssues(parsed.error.issues),
+    );
   }
   return parsed.data;
 }
@@ -293,17 +330,27 @@ validation failure. The schema lives in the feature's `validation-schema/` file 
 import type { FastifyReply } from 'fastify';
 import type { ZodIssue } from 'zod';
 import { ReasonCode } from './codes.js';
-import type { ValidationErrorEnvelope } from './types.js';
+import type { ValidationErrorEnvelope, ValidationIssue } from './types.js';
+
+// Zod issues → envelope shape. Same JSON-pointer path format fastify-type-provider-zod uses
+// for its own validation errors, so manual and automatic validation look identical.
+export function toValidationIssues(issues: readonly ZodIssue[]): ValidationIssue[] {
+  return issues.map((issue) => ({
+    path: `/${issue.path.map(String).join('/')}`,
+    code: issue.code,
+    message: issue.message,
+  }));
+}
 
 export function sendValidationError(
   reply: FastifyReply,
-  issues: ZodIssue[],
+  issues: readonly ZodIssue[],
 ): ReturnType<FastifyReply['send']> {
   return reply.status(400).send({
     success: false,
     message: 'Validation failed',
     reason_code: ReasonCode.ValidationFailed,
-    validation_errors: issues,
+    validation_errors: toValidationIssues(issues),
   } satisfies ValidationErrorEnvelope);
 }
 ```

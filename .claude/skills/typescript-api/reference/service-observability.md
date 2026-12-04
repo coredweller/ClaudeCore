@@ -10,7 +10,7 @@ Load this reference when the service emits **custom application metrics** to Dat
 
 ```json
 // package.json — dependencies (add)
-"hot-shots": "10.2.1"
+"hot-shots": "18.0.2"
 ```
 
 ---
@@ -18,7 +18,9 @@ Load this reference when the service emits **custom application metrics** to Dat
 ## Metrics Singleton — `src/metrics.ts`
 
 ```typescript
-import StatsD from 'hot-shots';
+// Named import: hot-shots' default export is typed as a constructor value only, so it can't
+// also be used as the `StatsD` type below. The named `StatsD` class is both.
+import { StatsD } from 'hot-shots';
 import { config } from './config.js';
 import { logger } from './logger.js';
 
@@ -43,7 +45,10 @@ export function initMetrics(): void {
   _metrics = new StatsD({
     host: config.STATSD_HOST,
     port: config.STATSD_PORT,
-    prefix: `${config.SERVICE_NAME}.`,
+    // hot-shots (13+) inserts the '.' separator itself — 'myapi' yields 'myapi.metric.name'.
+    // In a Datadog environment (DD_* env vars present) hot-shots 16+ auto-enables Datadog mode
+    // (origin detection, client telemetry); pass `datadog: false` to opt out.
+    prefix: config.SERVICE_NAME,
     globalTags: { env: config.NODE_ENV, service: config.SERVICE_NAME },
     errorHandler: onMetricsError,
   });
