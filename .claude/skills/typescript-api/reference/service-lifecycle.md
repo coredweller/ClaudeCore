@@ -11,18 +11,31 @@ Read that contract first; this is its TypeScript instantiation.
 import { loadApp } from './app.js';
 import { initDb, closeDb, getDb } from './db.js';
 import { config } from './config.js';
+import { logger } from './logger.js';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 
-const server = await loadApp();    // 1. Build Fastify app — no resource access
-await initDb();                    // 2. Connect DB pool + verify with pool.connect()
+async function start() {
+  const app = await loadApp(); // 1. Build Fastify app — no resource access
+  await initDb(); // 2. Connect DB pool + verify with pool.connect()
 
-// 3. Pending migrations — after initDb() (getDb() throws before it), before listen().
-// The migrator import matches the pg driver this skill uses, NOT postgres-js/migrator.
-if (config.NODE_ENV !== 'test') {
-  await migrate(getDb(), { migrationsFolder: './migrations' });
+  // 3. Pending migrations — after initDb() (getDb() throws before it), before listen().
+  // The migrator import matches the pg driver this skill uses, NOT postgres-js/migrator.
+  if (config.NODE_ENV !== 'test') {
+    await migrate(getDb(), { migrationsFolder: './migrations' });
+  }
+
+  await app.listen({ port: config.PORT, host: '0.0.0.0' });
+  return app;
 }
 
-await server.listen({ port: config.PORT, host: '0.0.0.0' });
+// Any startup failure (refused connection, failed migration, port in use) is logged as one
+// structured fatal line, so aggregators see it, and then exits 1. closeDb() is idempotent and
+// never throws, so it is safe whether or not initDb() got far enough to open the pool.
+const server = await start().catch(async (err: unknown) => {
+  logger.fatal({ err }, 'Startup failed — exiting');
+  await closeDb();
+  process.exit(1);
+});
 
 server.log.info({ port: config.PORT }, 'Server started');
 
@@ -71,6 +84,7 @@ process.on('SIGINT',  () => void shutdown('SIGINT'));
 
 | Step | Why |
 |------|-----|
+| `start().catch(...)` | A top-level `await` that rejects crashes with Node's raw stack trace on stderr, which never passes through the logger, so aggregators get no structured record of why the pod died. The catch logs one `fatal` line with the error and exits 1. It uses the `logger` singleton because `loadApp()` may be the step that failed, leaving no `server.log`. |
 | `migrate()` after `initDb()` | Needs a live pool, so it can't run in `loadApp()` (no DB access there) or before `initDb()`. Runs before `listen()` so the process never accepts traffic against an unmigrated schema. `NODE_ENV=test` never runs `server.ts` at all, but the guard makes the intent explicit. |
 | `shuttingDown` guard | Signals can arrive more than once. Without the guard a second signal runs `server.close()` and `closeDb()` again while the first teardown is mid-flight. `closeDb()` is idempotent on its own, but the guard keeps the whole sequence single-run. |
 | `closeIdleConnections()` | HTTP/1.1 keep-alive clients hold sockets open between requests. `server.close()` only stops new accepts — idle sockets never finish on their own, so without this it hangs forever. |

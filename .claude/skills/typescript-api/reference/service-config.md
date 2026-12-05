@@ -218,9 +218,13 @@ export default defineConfig({
     // src/config.ts parses process.env at import time, and loadApp() imports it (via
     // logger.ts and db.ts), so integration tests crash on import without these. No test
     // connects: loadApp() never calls initDb(). Values are inert placeholders, not secrets.
+    // LOG_LEVEL 'error': integration tests run the real logger, and the deliberate 4xx cases
+    // log a warn with a full stack trace each. 'error' hides that routine output but keeps an
+    // unexpected 500 visible.
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: 'postgres://unused:unused@localhost:5432/unused',
+      LOG_LEVEL: 'error',
     },
     coverage: {
       provider: 'v8',

@@ -29,7 +29,7 @@ Delegate to the `typescript-api` skill for all patterns, templates, and referenc
 
 2. **Create TypeScript configuration.** Create `tsconfig.json` (build config, `src/` only, `outDir: dist`) and `tsconfig.test.json` (extends the build config, `rootDir: "."`, includes `test/`, `noEmit: true`), both from `reference/service-config.md`.
 
-3. **Create Vitest configuration.** Create `vitest.config.ts` from `reference/service-config.md`. It needs `clearMocks: true` **and** `restoreMocks: true` (Vitest 4+ needs both), and placeholder `env` values for `NODE_ENV` and `DATABASE_URL` so `src/config.ts` doesn't throw on import. No test connects to a database.
+3. **Create Vitest configuration.** Create `vitest.config.ts` from `reference/service-config.md`. It needs `clearMocks: true` **and** `restoreMocks: true` (Vitest 4+ needs both), placeholder `env` values for `NODE_ENV` and `DATABASE_URL` so `src/config.ts` doesn't throw on import, and `LOG_LEVEL: 'error'` to keep routine 4xx logs out of test output. No test connects to a database.
 
 4. **Create lint and format configuration.** Create `eslint.config.js` (ESLint 10 flat config via `defineConfig` from `eslint/config`, with `projectService.allowDefaultProject` + `defaultProject: 'tsconfig.test.json'` and the test-scoped `unbound-method` override), `.prettierrc.json`, and `.prettierignore`, all from `reference/service-config.md`. Do NOT use `projectService: true` or `tseslint.config()`, and never create `.eslintrc.*` files.
 
@@ -114,7 +114,7 @@ Delegate to the `typescript-api` skill for all patterns, templates, and referenc
     - Do no resource access here.
 
 18. **Create `src/server.ts`** from `reference/service-lifecycle.md`. It is the only entry point.
-    - Run `loadApp()` → `initDb()` → `migrate()` (from `drizzle-orm/node-postgres/migrator`) → `listen()`.
+    - Run `loadApp()` → `initDb()` → `migrate()` (from `drizzle-orm/node-postgres/migrator`) → `listen()` inside `start()`. On any startup failure, `start().catch(...)` logs one `fatal` line, calls `closeDb()`, and exits 1.
     - Handle SIGTERM/SIGINT with a `shuttingDown` guard, `closeIdleConnections()`, `server.close()`, then `closeDb()`.
     - Start an unref'd 10 s force-exit timer when shutdown begins.
 
