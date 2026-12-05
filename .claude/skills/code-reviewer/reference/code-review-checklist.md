@@ -169,6 +169,7 @@ Every rule below is answerable from the diff itself, or from one targeted read. 
 - 🔵 **unjustified-memoization** — memoization added with no measurement or comment justifying it. Correctness first; a memo that isn't answering a measured problem is indirection plus a stale-dependency risk.
 - 🟡 **missing-caching**
 - 🟡 **n-plus-one** — a query issued inside a loop over a result set
+- 🟡 **unbounded-query** — a query that returns rows from a table that grows with usage (orders, events, messages) with no `LIMIT` or page size, or with a page size taken from the request and never capped. Not a violation: a lookup by primary or unique key, `id = ANY($1)` over an id list the caller already holds, an aggregate that returns one row, or a fixed-size reference table.
 
 ## Best Practices
 

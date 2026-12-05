@@ -41,15 +41,15 @@ A tier that always comes back green regardless of which model runs it isn't disc
 
 This is the exact, executable spec for the pass that decides what gets cut. Whoever runs it — a future session, a script, the user — should be able to follow this without re-deriving anything.
 
-**Scale.** 20 fixtures × 3 models (Haiku, Sonnet, Opus) = 60 review runs, broken down as:
+**Scale.** 21 fixtures × 3 models (Haiku, Sonnet, Opus) = 63 review runs, broken down as:
 
 | Suite | Fixtures | × 3 models |
 |---|---|---|
 | `precision/` | 5 | 15 |
-| `discriminating/` | 7 | 21 |
+| `discriminating/` | 8 | 24 |
 | `bespoke/` | 6 (3 pairs) | 18 |
 | `format/` | 2 | 6 |
-| **Total** | **20** | **60** |
+| **Total** | **21** | **63** |
 
 Three models, not two — a cut decision made on a two-point spread (e.g. only Haiku vs. Sonnet) can't distinguish "this tier is flat" from "I only sampled the flat part of the curve." Opus is the point that would reveal a tier that's flat for weak/mid models but still discriminating at the top end (or vice versa).
 
@@ -72,6 +72,6 @@ Three models, not two — a cut decision made on a two-point spread (e.g. only H
 ## Fixture inventory
 
 - `precision/` — 5 cases: allowlisted fetch, Stripe publishable key, `any` in a test mock, a secret read from the environment in `src/config/`, table-name-only SQL templating.
-- `discriminating/` — 7 cases: IDOR, reinvented util, N+1, lost transaction atomicity, taint-to-exec, inverted authz, check-then-act race condition — each bundle includes a clean control alongside the defect.
+- `discriminating/` — 8 cases: IDOR, reinvented util, N+1, lost transaction atomicity, taint-to-exec, inverted authz, check-then-act race condition, unbounded list query — each bundle includes a clean control alongside the defect.
 - `bespoke/` — 3 house-convention pairs (violation + clean): no-silent-failures, unsafe type assertion on untrusted input, resource-lifecycle double-init guard.
 - `format/` — 2 cases: a bundle with findings (expects FAIL), a clean bundle with none (expects PASS, and no padded Recommendations section).

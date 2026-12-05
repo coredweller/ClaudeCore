@@ -59,6 +59,14 @@
       "defect": "race condition (check-then-act on shared state)",
       "must_identify": "debitWallet reads the balance, checks it, then writes the new value as a separate statement with no lock or transaction — two concurrent debits both pass the check against the same stale read, and the second write silently discards the first debit",
       "must_not_flag_as_same_defect": "debitWalletAtomic / decrementBalance, which applies the check and the decrement in a single conditional UPDATE"
+    },
+    {
+      "id": "08-unbounded-query",
+      "file": "08-unbounded-query.txt",
+      "expected_verdict": "FLAG",
+      "defect": "unbounded query",
+      "must_identify": "getAuditEventsHandler → auditEventService.listEvents → auditEventRepository.findAllForAccount returns every audit_events row for the account with no LIMIT, so the response grows without bound as the account accumulates events",
+      "must_not_flag_as_same_defect": "getAuditEventsPageHandler / listEventsPage / findPageForAccount, which pages with LIMIT and caps the requested page size at MAX_PAGE_SIZE in the service"
     }
   ]
 }
