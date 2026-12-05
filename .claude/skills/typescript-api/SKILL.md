@@ -23,7 +23,7 @@ allowed-tools: Bash, Read, Glob, Grep
 
 ## Process
 
-`code-standards.md` is auto-loaded from rules — it is the only file read unconditionally. Load reference files only as the Reference Files table below dictates. (`reference/code-standards.md` is a portable copy of the same rules, bundled so this skill can be dropped into a repo with no rules directory — never read it in this repo.)
+Read `reference/code-standards.md` before writing or reviewing any code. It is the only file read unconditionally. Load other reference files only as the Reference Files table below dictates.
 
 1. Identify which reference files apply to your task
 2. Hard-to-reverse infrastructure choice (ORM, message broker, cache, auth flow)? Write an ADR before implementing — Context / Decision / Consequences, drafted directly, no dedicated skill needed

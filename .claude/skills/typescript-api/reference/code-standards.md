@@ -1,9 +1,8 @@
 # Code Standards
 
-> **Portable template.** In this repo these standards are already auto-loaded from
-> `.claude/rules/code-standards.md` — do not read this file here, it is the same content.
-> It ships inside the skill so the skill can be dropped into a repo that has no rules
-> directory of its own. Keep it in sync with the rules file when either changes.
+> Always-on code standards for this skill. SKILL.md requires reading this file before any
+> code is written or reviewed. It is a TypeScript-tailored copy of the ClaudeCore repo's
+> `.claude/rules/code-standards.md`; sync changes between the two when either is updated.
 
 ## Modify Existing Files First
 
