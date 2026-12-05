@@ -58,23 +58,19 @@ function formatAgentResponse<T>(
 }
 ```
 
-### Usage in Tool Handler (Modern MCP SDK)
+### Usage in Tool Handler
+
+Shape only. For server setup and imports, look up the current SDK first (see [implementation.md](implementation.md)).
 
 ```typescript
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
-
-const server = new McpServer({ name: "example-server", version: "1.0.0" });
-
-// Register tool with modern API
 server.registerTool(
   "get_user",
   {
     title: "Get User",
     description: "Fetches user profile by ID",
-    inputSchema: {
+    inputSchema: z.object({
       user_id: z.string().describe("The user ID to fetch")
-    },
+    }),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
   },
   async ({ user_id }) => {

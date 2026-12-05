@@ -11,7 +11,7 @@
 - Implement token refresh with `refresh_token` grant type
 - Use Redis-backed token storage for production (TTL-based expiry)
 - Require `code_challenge` with S256 method for all authorization requests
-- See [production-deployment.md](production-deployment.md) for full OAuth implementation
+- Use the SDK's built-in auth support rather than hand-rolling OAuth; look up the current API first (see [implementation.md](implementation.md))
 
 **API Keys**:
 - Store API keys in environment variables, never in code
@@ -59,25 +59,26 @@ Provide annotations to help clients understand tool behavior:
 
 ## Error Handling
 
-- Use standard JSON-RPC error codes
-- Report tool errors within result objects (not protocol-level errors)
+- Report tool errors within result objects (`isError: true`), not as protocol-level errors.
+  Standard JSON-RPC error codes are only for protocol failures (unknown tool, malformed
+  request), and the SDK produces those itself
 - Provide helpful, specific error messages with suggested next steps
 - Don't expose internal implementation details
 - Clean up resources properly on errors
 
-Example error handling:
+Example error handling (log the real error server-side, give the agent an actionable message).
+Only name a specific cause and fix when you have identified that failure; anything else gets a
+message that doesn't guess:
 ```typescript
 try {
-  const result = performOperation();
+  const result = await performOperation(params);
   return { content: [{ type: "text", text: result }] };
 } catch (error) {
-  return {
-    isError: true,
-    content: [{
-      type: "text",
-      text: `Error: ${error.message}. Try using filter='active_only' to reduce results.`
-    }]
-  };
+  logger.error({ err: error, tool: "search_records" }, "search_records failed");
+  const text = error instanceof ResultTooLargeError
+    ? "Search failed: result set too large. Retry with filter='active_only' or a smaller limit."
+    : "Search failed due to an internal error. Retry once; if it fails again, report it to the user.";
+  return { isError: true, content: [{ type: "text", text }] };
 }
 ```
 
@@ -146,7 +147,7 @@ Use MCP Inspector to validate tool registration and end-to-end behavior:
 ```bash
 # Build and test with MCP Inspector
 npm run build
-npx @modelcontextprotocol/inspector dist/index.js
+npx @modelcontextprotocol/inspector node dist/index.js
 ```
 
 Verify in Inspector:
@@ -154,54 +155,6 @@ Verify in Inspector:
 - Tool annotations (readOnlyHint, destructiveHint) are accurate
 - Input validation rejects malformed inputs with helpful errors
 - Responses include `next_actions` and `suggestion` fields
-
-#### Testing Resilience Patterns
-
-```typescript
-describe('circuit breaker', () => {
-  it('should open after threshold failures', async () => {
-    const breaker = new CircuitBreaker({ failureThreshold: 3, resetTimeout: 1000 });
-
-    // Trigger 3 failures
-    for (let i = 0; i < 3; i++) {
-      await breaker.execute(() => Promise.reject(new Error('fail'))).catch(() => {});
-    }
-
-    expect(breaker.getState()).toBe('open');
-  });
-
-  it('should transition to half-open after reset timeout', async () => {
-    const breaker = new CircuitBreaker({ failureThreshold: 1, resetTimeout: 100 });
-    await breaker.execute(() => Promise.reject(new Error('fail'))).catch(() => {});
-
-    await new Promise(resolve => setTimeout(resolve, 150));
-    expect(breaker.getState()).toBe('half-open');
-  });
-});
-```
-
-#### Testing Security Middleware
-
-```typescript
-describe('security middleware', () => {
-  it('should reject SQL injection attempts', async () => {
-    const result = await callTool('search_users', {
-      query: "admin' OR '1'='1",
-    });
-
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('attack pattern detected');
-  });
-
-  it('should sanitize XSS in string inputs', async () => {
-    const result = await callTool('create_note', {
-      title: '<script>alert("xss")</script>My Note',
-    });
-
-    expect(result.content[0].text).not.toContain('<script>');
-  });
-});
-```
 
 ---
 
@@ -224,13 +177,13 @@ Every MCP server MUST implement audit logging:
 - Include tenant context if multi-tenant (tenant_id, organization_id)
 - Track the full tool chain for multi-step operations
 - Log all security-relevant events (auth failures, attack pattern detections, escalations)
-- See [error-taxonomy.md](error-taxonomy.md) for AuditLogger implementation
 
 ---
 
 ## MCP Protocol Primitives
 
-MCP has THREE core primitives — implement all three:
+MCP has three core primitives. Implement each one only where it fits. Use the decision guide in
+[mcp-design-principles.md](mcp-design-principles.md#primitives-decision-framework); most servers need tools, and many need nothing else.
 
 | Primitive | Purpose | Control | Registration |
 |-----------|---------|---------|-------------|
@@ -248,11 +201,11 @@ server.registerPrompt(
   {
     title: "Code Review",
     description: "Generate a structured code review for the given code",
-    argsSchema: {
+    argsSchema: z.object({
       code: z.string().describe("Code to review"),
       language: z.string().describe("Programming language"),
       focus: z.enum(["security", "performance", "readability"]).optional(),
-    },
+    }),
   },
   async ({ code, language, focus }) => ({
     messages: [{
@@ -266,4 +219,4 @@ server.registerPrompt(
 );
 ```
 
-Always register Prompts for common workflows that agents or users frequently need.
+Register a prompt when users repeatedly trigger the same multi-step workflow; skip prompts otherwise.

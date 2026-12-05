@@ -5,18 +5,25 @@ This script evaluates MCP servers by running test questions against them using C
 
 import argparse
 import asyncio
+import io
 import json
+import os
 import re
 import sys
 import time
-import traceback
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from anthropic import Anthropic
+from anthropic import AsyncAnthropic
+from mcp import Client, MCPError
 
-from connections import create_connection
+from connections import call_tool_as_text, connect, list_tools_for_claude
+
+DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MAX_TURNS = 25
+# Reported as the stop reason when a task hits --max-turns; not an API stop_reason value.
+MAX_TURNS_STOP_REASON = "max_turns_exceeded"
 
 EVALUATION_PROMPT = """You are an AI assistant with access to tools.
 
@@ -54,28 +61,25 @@ Response Requirements:
 
 
 def parse_evaluation_file(file_path: Path) -> list[dict[str, Any]]:
-    """Parse XML evaluation file with qa_pair elements."""
-    try:
-        tree = ET.parse(file_path)
-        root = tree.getroot()
-        evaluations = []
+    """Parse XML evaluation file with qa_pair elements. Raises on malformed XML."""
+    root = ET.parse(file_path).getroot()
+    evaluations = []
 
-        for qa_pair in root.findall(".//qa_pair"):
-            question_elem = qa_pair.find("question")
-            answer_elem = qa_pair.find("answer")
+    for qa_pair in root.findall(".//qa_pair"):
+        question_elem = qa_pair.find("question")
+        answer_elem = qa_pair.find("answer")
 
-            if question_elem is not None and answer_elem is not None:
-                evaluations.append(
-                    {
-                        "question": (question_elem.text or "").strip(),
-                        "answer": (answer_elem.text or "").strip(),
-                    }
-                )
+        if question_elem is not None and answer_elem is not None:
+            evaluations.append(
+                {
+                    "question": (question_elem.text or "").strip(),
+                    "answer": (answer_elem.text or "").strip(),
+                }
+            )
 
-        return evaluations
-    except Exception as e:
-        print(f"Error parsing evaluation file {file_path}: {e}")
-        return []
+    if not evaluations:
+        raise ValueError(f"No <qa_pair> elements with <question> and <answer> in {file_path}")
+    return evaluations
 
 
 def normalize_answer(text: str) -> str:
@@ -91,100 +95,96 @@ def extract_xml_content(text: str, tag: str) -> str | None:
 
 
 async def agent_loop(
-    client: Anthropic,
+    anthropic_client: AsyncAnthropic,
     model: str,
     question: str,
     tools: list[dict[str, Any]],
-    connection: Any,
-) -> tuple[str, dict[str, Any]]:
-    """Run the agent loop with MCP tools."""
-    messages = [{"role": "user", "content": question}]
+    mcp_client: Client,
+    max_turns: int,
+) -> tuple[str | None, str | None, dict[str, Any]]:
+    """Run the agent loop with MCP tools, for at most max_turns model calls.
 
-    response = await asyncio.to_thread(
-        client.messages.create,
-        model=model,
-        max_tokens=4096,
-        system=EVALUATION_PROMPT,
-        messages=messages,
-        tools=tools,
-    )
+    Returns (final response text, final stop_reason, per-tool metrics). If the model
+    is still calling tools after max_turns, returns (None, MAX_TURNS_STOP_REASON, ...)
+    so the task scores 0 instead of running (and billing) indefinitely.
+    """
+    messages: list[dict[str, Any]] = [{"role": "user", "content": question}]
+    tool_metrics: dict[str, Any] = {}
 
-    messages.append({"role": "assistant", "content": response.content})
-
-    tool_metrics = {}
-
-    while response.stop_reason == "tool_use":
-        tool_use = next(block for block in response.content if block.type == "tool_use")
-        tool_name = tool_use.name
-        tool_input = tool_use.input
-
-        tool_start_ts = time.time()
-        try:
-            tool_result = await connection.call_tool(tool_name, tool_input)
-            tool_response = (
-                json.dumps(tool_result)
-                if isinstance(tool_result, (dict, list))
-                else str(tool_result)
-            )
-        except Exception as e:
-            tool_response = f"Error executing tool {tool_name}: {str(e)}\n"
-            tool_response += traceback.format_exc()
-        tool_duration = time.time() - tool_start_ts
-
-        if tool_name not in tool_metrics:
-            tool_metrics[tool_name] = {"count": 0, "durations": []}
-        tool_metrics[tool_name]["count"] += 1
-        tool_metrics[tool_name]["durations"].append(tool_duration)
-
-        messages.append(
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": tool_use.id,
-                        "content": tool_response,
-                    }
-                ],
-            }
-        )
-
-        response = await asyncio.to_thread(
-            client.messages.create,
+    for _ in range(max_turns):
+        response = await anthropic_client.messages.create(
             model=model,
-            max_tokens=4096,
+            max_tokens=16000,
             system=EVALUATION_PROMPT,
             messages=messages,
             tools=tools,
         )
+        # Append the full content (thinking + tool_use blocks), not just the text.
         messages.append({"role": "assistant", "content": response.content})
 
-    response_text = next(
-        (block.text for block in response.content if hasattr(block, "text")),
-        None,
-    )
-    return response_text, tool_metrics
+        if response.stop_reason != "tool_use":
+            break
+
+        # Claude may issue several tool calls in one turn; every tool_use block needs
+        # a matching tool_result, all returned together in a single user message.
+        tool_results = []
+        for tool_use in (block for block in response.content if block.type == "tool_use"):
+            tool_start = time.perf_counter()
+            try:
+                result_text, is_error = await call_tool_as_text(
+                    mcp_client, tool_use.name, tool_use.input
+                )
+            except MCPError as e:
+                print(f"Tool {tool_use.name} raised a protocol error: {e}", file=sys.stderr)
+                result_text, is_error = f"Error executing tool {tool_use.name}: {e}", True
+            tool_duration = time.perf_counter() - tool_start
+
+            metrics = tool_metrics.setdefault(tool_use.name, {"count": 0, "durations": []})
+            metrics["count"] += 1
+            metrics["durations"].append(tool_duration)
+
+            tool_results.append(
+                {
+                    "type": "tool_result",
+                    "tool_use_id": tool_use.id,
+                    "content": result_text or "(tool returned no content)",
+                    "is_error": is_error,
+                }
+            )
+
+        messages.append({"role": "user", "content": tool_results})
+    else:
+        print(
+            f"Task stopped after {max_turns} turns without a final answer",
+            file=sys.stderr,
+        )
+        return None, MAX_TURNS_STOP_REASON, tool_metrics
+
+    text_blocks = [block.text for block in response.content if block.type == "text"]
+    response_text = "\n".join(text_blocks) if text_blocks else None
+    return response_text, response.stop_reason, tool_metrics
 
 
 async def evaluate_single_task(
-    client: Anthropic,
+    anthropic_client: AsyncAnthropic,
     model: str,
     qa_pair: dict[str, Any],
     tools: list[dict[str, Any]],
-    connection: Any,
+    mcp_client: Client,
     task_index: int,
+    max_turns: int,
 ) -> dict[str, Any]:
     """Evaluate a single QA pair with the given tools."""
     start_time = time.time()
 
     print(f"Task {task_index + 1}: Running task with question: {qa_pair['question']}")
-    response, tool_metrics = await agent_loop(
-        client, model, qa_pair["question"], tools, connection
+    response, stop_reason, tool_metrics = await agent_loop(
+        anthropic_client, model, qa_pair["question"], tools, mcp_client, max_turns
     )
 
-    response_value = extract_xml_content(response, "response")
-    summary = extract_xml_content(response, "summary")
-    feedback = extract_xml_content(response, "feedback")
+    response_value = extract_xml_content(response, "response") if response else None
+    summary = extract_xml_content(response, "summary") if response else None
+    feedback = extract_xml_content(response, "feedback") if response else None
 
     duration_seconds = time.time() - start_time
 
@@ -198,6 +198,7 @@ async def evaluate_single_task(
             else 0
         ),
         "total_duration": duration_seconds,
+        "stop_reason": stop_reason,
         "tool_calls": tool_metrics,
         "num_tool_calls": sum(
             len(metrics["durations"]) for metrics in tool_metrics.values()
@@ -227,6 +228,7 @@ TASK_TEMPLATE = """
 **Ground Truth Answer**: `{expected_answer}`
 **Actual Answer**: `{actual_answer}`
 **Correct**: {correct_indicator}
+**Stop Reason**: `{stop_reason}`
 **Duration**: {total_duration:.2f}s
 **Tool Calls**: {tool_calls}
 
@@ -242,15 +244,18 @@ TASK_TEMPLATE = """
 
 async def run_evaluation(
     eval_path: Path,
-    connection: Any,
-    model: str = "claude-3-7-sonnet-20250219",
+    mcp_client: Client,
+    model: str = DEFAULT_MODEL,
+    max_turns: int = DEFAULT_MAX_TURNS,
 ) -> str:
     """Run evaluation with MCP server tools."""
     print("🚀 Starting Evaluation")
 
-    client = Anthropic()
+    anthropic_client = AsyncAnthropic()
 
-    tools = await connection.list_tools()
+    tools = await list_tools_for_claude(mcp_client)
+    if not tools:
+        raise ValueError("MCP server exposes no tools; nothing to evaluate")
     print(f"📋 Loaded {len(tools)} tools from MCP server")
 
     qa_pairs = parse_evaluation_file(eval_path)
@@ -260,7 +265,7 @@ async def run_evaluation(
     for i, qa_pair in enumerate(qa_pairs):
         print(f"Processing task {i + 1}/{len(qa_pairs)}")
         result = await evaluate_single_task(
-            client, model, qa_pair, tools, connection, i
+            anthropic_client, model, qa_pair, tools, mcp_client, i, max_turns
         )
         results.append(result)
 
@@ -291,6 +296,7 @@ async def run_evaluation(
                 expected_answer=qa_pair["answer"],
                 actual_answer=result["actual"] or "N/A",
                 correct_indicator="✅" if result["score"] else "❌",
+                stop_reason=result["stop_reason"],
                 total_duration=result["total_duration"],
                 tool_calls=json.dumps(result["tool_calls"], indent=2),
                 summary=result["summary"] or "N/A",
@@ -303,50 +309,75 @@ async def run_evaluation(
     return report
 
 
-def parse_headers(header_list: list[str]) -> dict[str, str]:
-    """Parse header strings in format 'Key: Value' into a dictionary."""
-    headers = {}
-    if not header_list:
-        return headers
+def _split_pair(raw: str, separator: str, expected_format: str) -> tuple[str, str]:
+    """Split 'key<sep>value'. Raises ArgumentTypeError (argparse exits with usage) if malformed.
 
-    for header in header_list:
-        if ":" in header:
-            key, value = header.split(":", 1)
-            headers[key.strip()] = value.strip()
-        else:
-            print(f"Warning: Ignoring malformed header: {header}")
-    return headers
+    Malformed values fail loudly: silently dropping e.g. an Authorization header would
+    surface later as a confusing 401 from the server.
+    """
+    key, found, value = raw.partition(separator)
+    key = key.strip()
+    if not found or not key:
+        raise argparse.ArgumentTypeError(f"expected {expected_format}, got {raw!r}")
+    return key, value.strip()
 
 
-def parse_env_vars(env_list: list[str]) -> dict[str, str]:
-    """Parse environment variable strings in format 'KEY=VALUE' into a dictionary."""
-    env = {}
-    if not env_list:
-        return env
-
-    for env_var in env_list:
-        if "=" in env_var:
-            key, value = env_var.split("=", 1)
-            env[key.strip()] = value.strip()
-        else:
-            print(f"Warning: Ignoring malformed environment variable: {env_var}")
-    return env
+def parse_header(raw: str) -> tuple[str, str]:
+    """argparse type for -H: 'Key: Value'."""
+    return _split_pair(raw, ":", "'Key: Value'")
 
 
-async def main():
+def parse_env_var(raw: str) -> tuple[str, str]:
+    """argparse type for -e: 'KEY=VALUE', or a bare 'KEY' copied from this process's environment.
+
+    The bare form keeps secrets out of shell history and the process list. The stdio
+    server does not inherit this environment, so only variables named here reach it.
+    """
+    if "=" in raw:
+        return _split_pair(raw, "=", "KEY=VALUE or KEY")
+    key = raw.strip()
+    if not key:
+        raise argparse.ArgumentTypeError(f"expected KEY=VALUE or KEY, got {raw!r}")
+    value = os.environ.get(key)
+    if value is None:
+        raise argparse.ArgumentTypeError(
+            f"{key} is not set in the current environment (pass it as {key}=VALUE or export it)"
+        )
+    return key, value
+
+
+def positive_int(raw: str) -> int:
+    """argparse type for --max-turns."""
+    try:
+        value = int(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a positive integer, got {raw!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"expected a positive integer, got {value}")
+    return value
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Evaluate MCP servers using test questions",
+        usage="%(prog)s eval_file [options] [-- server_command ...]",
+        description=(
+            "Evaluate MCP servers using test questions. For stdio, put the server command "
+            "after '--'; everything after it is passed to the server unchanged."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Evaluate a local stdio MCP server
-  python evaluation.py -t stdio -c python -a my_server.py eval.xml
+  # Evaluate a built TypeScript stdio server, passing API_KEY from your environment
+  python evaluation.py eval.xml -e API_KEY -- node dist/index.js
 
-  # Evaluate an SSE MCP server
-  python evaluation.py -t sse -u https://example.com/mcp -H "Authorization: Bearer token" eval.xml
+  # Evaluate a Python stdio server packaged as a module
+  python evaluation.py eval.xml -- python -m weather_mcp
 
-  # Evaluate an HTTP MCP server with custom model
-  python evaluation.py -t http -u https://example.com/mcp -m claude-3-5-sonnet-20241022 eval.xml
+  # Evaluate a Streamable HTTP MCP server with an auth header
+  python evaluation.py eval.xml -t http -u https://example.com/mcp -H "Authorization: Bearer token"
+
+  # Evaluate with a different model
+  python evaluation.py eval.xml -m claude-sonnet-5-5 -- node dist/index.js
         """,
     )
 
@@ -354,39 +385,38 @@ Examples:
     parser.add_argument(
         "-t",
         "--transport",
-        choices=["stdio", "sse", "http"],
+        choices=["stdio", "http"],
         default="stdio",
         help="Transport type (default: stdio)",
     )
     parser.add_argument(
         "-m",
         "--model",
-        default="claude-3-7-sonnet-20250219",
-        help="Claude model to use (default: claude-3-7-sonnet-20250219)",
+        default=DEFAULT_MODEL,
+        help=f"Claude model to use (default: {DEFAULT_MODEL})",
     )
 
     stdio_group = parser.add_argument_group("stdio options")
     stdio_group.add_argument(
-        "-c", "--command", help="Command to run MCP server (stdio only)"
-    )
-    stdio_group.add_argument(
-        "-a", "--args", nargs="+", help="Arguments for the command (stdio only)"
-    )
-    stdio_group.add_argument(
         "-e",
         "--env",
-        nargs="+",
-        help="Environment variables in KEY=VALUE format (stdio only)",
+        action="append",
+        type=parse_env_var,
+        help=(
+            "Environment variable for the server: KEY=VALUE, or KEY to copy it from your "
+            "environment. Repeat for more (stdio only)"
+        ),
     )
 
-    remote_group = parser.add_argument_group("sse/http options")
-    remote_group.add_argument("-u", "--url", help="MCP server URL (sse/http only)")
+    remote_group = parser.add_argument_group("http options")
+    remote_group.add_argument("-u", "--url", help="MCP server URL (http only)")
     remote_group.add_argument(
         "-H",
         "--header",
-        nargs="+",
+        action="append",
         dest="headers",
-        help="HTTP headers in 'Key: Value' format (sse/http only)",
+        type=parse_header,
+        help="HTTP header in 'Key: Value' format. Repeat for more (http only)",
     )
 
     parser.add_argument(
@@ -395,37 +425,73 @@ Examples:
         type=Path,
         help="Output file for evaluation report (default: stdout)",
     )
+    parser.add_argument(
+        "--max-turns",
+        type=positive_int,
+        default=DEFAULT_MAX_TURNS,
+        help=(
+            "Max model calls per task; a task still calling tools after this scores 0 "
+            f"(default: {DEFAULT_MAX_TURNS})"
+        ),
+    )
+    return parser
 
-    args = parser.parse_args()
+
+def parse_cli(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
+    """Parse harness options and the stdio server command.
+
+    argv is split at the first '--' before argparse sees it, so server arguments such as
+    `-m` or `-y` are never mistaken for harness options (e.g. `python -m pkg` setting --model).
+    Returns (harness args, server command); the server command is empty for http.
+    """
+    parser = build_parser()
+    if "--" in argv:
+        split = argv.index("--")
+        harness_argv, server_command = argv[:split], argv[split + 1 :]
+    else:
+        harness_argv, server_command = argv, []
+
+    args = parser.parse_args(harness_argv)
+    if args.transport == "stdio" and not server_command:
+        parser.error("stdio transport needs the server command after '--', e.g. -- node dist/index.js")
+    if args.transport == "http":
+        if server_command:
+            parser.error("a server command after '--' is for stdio only; http connects to --url")
+        if not args.url:
+            parser.error("--url is required for http transport")
+    return args, server_command
+
+
+async def main():
+    # The report and progress lines contain emoji; Windows defaults to cp1252 when
+    # stdout is redirected, which cannot encode them.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    args, server_command = parse_cli(sys.argv[1:])
 
     if not args.eval_file.exists():
         print(f"Error: Evaluation file not found: {args.eval_file}")
         sys.exit(1)
 
-    headers = parse_headers(args.headers) if args.headers else None
-    env_vars = parse_env_vars(args.env) if args.env else None
-
-    try:
-        connection = create_connection(
-            transport=args.transport,
-            command=args.command,
-            args=args.args,
-            env=env_vars,
-            url=args.url,
-            headers=headers,
-        )
-    except ValueError as e:
-        print(f"Error: {e}")
-        sys.exit(1)
+    headers = dict(args.headers) if args.headers else None
+    env_vars = dict(args.env) if args.env else None
 
     print(f"🔗 Connecting to MCP server via {args.transport}...")
 
-    async with connection:
+    async with connect(
+        transport=args.transport,
+        command=server_command[0] if server_command else None,
+        args=server_command[1:],
+        env=env_vars,
+        url=args.url,
+        headers=headers,
+    ) as mcp_client:
         print("✅ Connected successfully")
-        report = await run_evaluation(args.eval_file, connection, args.model)
+        report = await run_evaluation(args.eval_file, mcp_client, args.model, args.max_turns)
 
         if args.output:
-            args.output.write_text(report)
+            args.output.write_text(report, encoding="utf-8")
             print(f"\n✅ Report saved to {args.output}")
         else:
             print("\n" + report)

@@ -337,41 +337,57 @@ server.registerTool(
   {
     title: "Manage User",
     description: "Create, update, or delete a user",
-    inputSchema: {
+    inputSchema: z.object({
       action: z.enum(["create", "update", "delete"]).describe("The action to perform"),
       user_id: z.string().optional().describe("Required for update/delete"),
       user_data: z.object({
         name: z.string().optional(),
-        email: z.string().email().optional(),
+        email: z.email().optional(),
         role: z.enum(["user", "admin"]).optional()
       }).optional().describe("Required for create/update")
-    },
+    }),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   },
   async ({ action, user_id, user_data }) => {
-    // Single handler with consolidated logic
+    // Single handler with consolidated logic; the switch is exhaustive over `action`.
+    // The schema can't express "required for update/delete", so each case narrows its
+    // own fields and returns a recoverable error instead of passing undefined on.
     switch (action) {
       case "create":
+        if (user_data === undefined) return missingParam("user_data", action);
         return createUser(user_data);
       case "update":
+        if (user_id === undefined) return missingParam("user_id", action);
+        if (user_data === undefined) return missingParam("user_data", action);
         return updateUser(user_id, user_data);
       case "delete":
+        if (user_id === undefined) return missingParam("user_id", action);
         return deleteUser(user_id);
     }
   }
 );
+
+// Shared by every consolidated tool; see error-taxonomy.md for MCPErrorFactory.
+function missingParam(param: string, action: string) {
+  const error = MCPErrorFactory.create(
+    MCPErrorCode.VALIDATION_FAILED,
+    `${param} is required for action '${action}'`,
+    { details: { action, missing: param } },
+  );
+  return { isError: true, content: [{ type: "text" as const, text: JSON.stringify(error) }] };
+}
 
 server.registerTool(
   "query_users",
   {
     title: "Query Users",
     description: "Search or list users with filters",
-    inputSchema: {
+    inputSchema: z.object({
       search_term: z.string().optional(),
       role: z.enum(["user", "admin"]).optional(),
-      limit: z.number().default(50),
-      offset: z.number().default(0)
-    },
+      limit: z.number().int().min(1).max(100).default(20),
+      offset: z.number().int().min(0).default(0)
+    }),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
   },
   async ({ search_term, role, limit, offset }) => {
@@ -417,13 +433,14 @@ server.registerTool(
   {
     title: "Escalate to Human",
     description: "Escalate decision to human operator",
-    inputSchema: {
+    inputSchema: z.object({
       reason: z.string().describe("Why escalation is needed"),
-      context: z.record(z.unknown()).describe("Relevant context for human reviewer"),
+      context: z.record(z.string(), z.unknown()).describe("Relevant context for human reviewer"),
       urgency: z.enum(["low", "medium", "high", "critical"]),
       suggested_action: z.string().optional()
-    },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    }),
+    // Creates a ticket: not read-only, and a second call creates a second ticket.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   },
   async ({ reason, context, urgency, suggested_action }) => {
     const ticket = await createEscalationTicket({
@@ -470,7 +487,6 @@ server.registerTool(
 - [ ] **`escalate_to_human`** — Implemented for high-risk domains
 
 **Next Steps:**
-1. Read `mcp-server-template.md` for modern SDK implementation examples
-2. Use `server.registerTool()` API (NOT deprecated `server.tool()` or `setRequestHandler`)
-3. Return responses in `{ content: [{ type: "text", text: JSON.stringify(...) }] }` format
-4. Test with autonomous agent workflows, not just single tool calls
+1. Read [implementation.md](implementation.md) and look up the current SDK before writing server code
+2. Return responses in `{ content: [{ type: "text", text: JSON.stringify(...) }] }` format
+3. Test with autonomous agent workflows, not just single tool calls

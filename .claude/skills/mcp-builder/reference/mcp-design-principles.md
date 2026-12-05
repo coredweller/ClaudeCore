@@ -19,7 +19,7 @@
 ### Pagination
 - Always respect `limit` parameter
 - Return `has_more`, `next_offset`, `total_count`
-- Default to 20-50 items
+- Default `limit` 20, max 100
 
 ### Agent-Directive Responses
 - Every tool response MUST include `next_actions` (machine-readable) and `suggestion` (human-readable)
@@ -153,7 +153,7 @@ tools: ["manageUser", "searchUsers"]
   inputSchema: z.object({
     action: z.enum(["create", "read", "update", "delete"]),
     userId: z.string().optional(),
-    data: z.record(z.any()).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
   }),
 }
 ```
@@ -173,32 +173,7 @@ MCP servers SHOULD include an `escalate_to_human` tool for high-risk domains:
 - Low-risk CRUD operations with no financial or safety impact
 - Development/testing tools
 
-```typescript
-server.registerTool(
-  "escalate_to_human",
-  {
-    title: "Escalate to Human",
-    description: "Escalate to human operator for review. MUST be used for life-safety, fraud, or high-value decisions.",
-    inputSchema: {
-      reason: z.string().describe("Why human review is needed"),
-      severity: z.enum(["low", "medium", "high", "critical"]),
-      context: z.record(z.any()).describe("Relevant context for the human reviewer"),
-    },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-  },
-  async ({ reason, severity, context }) => {
-    // Log escalation and notify human operator
-    return {
-      content: [{ type: "text", text: JSON.stringify({
-        success: true,
-        data: { escalation_id: generateId(), status: "pending_review" },
-        next_actions: ["check_escalation_status"],
-        suggestion: "Escalation submitted. Wait for human review before proceeding.",
-      })}]
-    };
-  }
-);
-```
+Implementation: see `escalate_to_human` in [agent-design-patterns-advanced.md](agent-design-patterns-advanced.md).
 
 ---
 
@@ -229,7 +204,7 @@ For tools that list resources:
 - **Implement pagination**: Use `offset` or cursor-based pagination
 - **Return pagination metadata**: Include `has_more`, `next_offset`/`next_cursor`, `total_count`
 - **Never load all results into memory**: Especially important for large datasets
-- **Default to reasonable limits**: 20-50 items is typical
+- **Default to reasonable limits**: `limit` defaults to 20, max 100
 
 Example pagination response:
 ```json

@@ -1,6 +1,6 @@
 # Error Taxonomy for Production MCP Servers
 
-Consistent error handling patterns for MCP servers. For branded types and audit logging, see `error-branded-types-audit.md`.
+Consistent error handling patterns for MCP servers. For branded domain IDs, follow the `typescript-api` skill.
 
 ## 1. Error Taxonomy
 
@@ -80,20 +80,24 @@ export class MCPErrorFactory {
       correlation_id?: string;
     }
   ): MCPError {
+    // Spread optional fields only when present: assigning `undefined` to an optional
+    // property fails under exactOptionalPropertyTypes (enabled in the typescript-api skill).
     return {
       code,
       message,
-      details: options?.details,
-      retry_after_ms: options?.retry_after_ms,
+      ...(options?.details !== undefined && { details: options.details }),
+      ...(options?.retry_after_ms !== undefined && { retry_after_ms: options.retry_after_ms }),
+      ...(options?.fallback_tool !== undefined && { fallback_tool: options.fallback_tool }),
       recovery_actions: this.getDefaultRecovery(code),
-      fallback_tool: options?.fallback_tool,
       correlation_id: options?.correlation_id ?? randomUUID(),
       timestamp: new Date().toISOString(),
     };
   }
 
+  // RECOVERY_MAP is a Record over every MCPErrorCode, so adding a code without an
+  // entry fails to compile; no runtime fallback is needed.
   static getDefaultRecovery(code: MCPErrorCode): string[] {
-    return this.RECOVERY_MAP[code] ?? ['contact_support'];
+    return this.RECOVERY_MAP[code];
   }
 }
 ```
@@ -138,13 +142,13 @@ try {
 // GOOD: Errors are errors, empty results are empty results
 try {
   const result = await fetchOrders(userId);
-  return { orders: result.orders, total: result.total, status: 'success' };
-} catch (e) {
-  return MCPErrorFactory.create(MCPErrorCode.DEPENDENCY_FAILED, 'Order service unavailable', {
-    recovery_hint: RecoveryHint.RETRY_LATER,
-    userMessage: 'Could not load orders. The order service is temporarily unavailable.',
+  return { content: [{ type: 'text', text: JSON.stringify({ orders: result.orders, total: result.total }) }] };
+} catch (err) {
+  logger.error({ err, userId }, 'fetchOrders failed');
+  const error = MCPErrorFactory.create(MCPErrorCode.DEPENDENCY_FAILED, 'Order service unavailable', {
     retry_after_ms: 5000,
   });
+  return { isError: true, content: [{ type: 'text', text: JSON.stringify(error) }] };
 }
 ```
 
@@ -169,8 +173,10 @@ async function handleGetOrder(orderId: string): Promise<{ content: Array<{ type:
 
     return { content: [{ type: 'text', text: JSON.stringify(order, null, 2) }] };
   } catch (err) {
+    // Full error goes to the server log; the agent gets the code and recovery actions only.
+    logger.error({ err, orderId }, 'orderService.getById failed');
     const error = MCPErrorFactory.create(MCPErrorCode.INTERNAL_ERROR, 'Failed to retrieve order', {
-      details: { orderId, originalError: err instanceof Error ? err.message : String(err) },
+      details: { orderId },
     });
     return { isError: true, content: [{ type: 'text', text: JSON.stringify(error, null, 2) }] };
   }
