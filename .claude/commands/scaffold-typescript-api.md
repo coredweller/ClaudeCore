@@ -9,124 +9,163 @@ disable-model-invocation: true
 
 **Project name:** $ARGUMENTS (default to "my-api" if not provided)
 
-Delegate to the `typescript-api` skill for all patterns, templates, and reference files.
+Delegate to the `typescript-api` skill for all patterns, templates, and reference files. The skill's `reference/` files hold the exact code for every file below. This command only sets the order. If a step here and a reference file disagree, the reference file wins.
 
 ## Pre-requisites
 
-1. Read the `typescript-api` skill (`SKILL.md` and all reference files) before writing any code.
+1. Read the `typescript-api` skill: `SKILL.md` and every file in the **Reference Files** table. Skip the **Optional Reference Files** (`service-clients.md`, `service-observability.md`); the scaffold needs neither.
 2. Use Context7 MCP (`resolve-library-id` then `query-docs`) to verify current Fastify, Zod, and Drizzle APIs before generating code. Key libraries: `fastify/fastify`, `colinhacks/zod`, `drizzle-team/drizzle-orm`.
-3. Verify Node.js 24 ESM patterns (`"type": "module"`, `.js` extensions in imports, `import.meta.url`) against Context7 — do NOT generate CommonJS patterns (`require`, `module.exports`, `__dirname`).
+3. Verify Node.js 24 ESM patterns (`"type": "module"`, `.js` extensions in imports, `import.meta.url`) against Context7. Do NOT generate CommonJS patterns (`require`, `module.exports`, `__dirname`).
 
-> **Naming note:** The scaffold uses `WorkItem` as the sample domain class. When adapting for your own domain, avoid names that shadow Node.js built-ins or common package names.
+> **Naming note:** The scaffold uses `WorkItem` as the sample domain class, matching the skill's templates. When adapting for your own domain, avoid names that shadow Node.js built-ins or common package names.
 
 ## Steps
 
-1. **Create project directory and initialise npm** — Run:
+1. **Create the project and pin dependencies.** Run:
    ```bash
    mkdir $ARGUMENTS && cd $ARGUMENTS
-   npm init -y
    ```
-   Update `package.json` per skill config reference (`reference/service-config.md`): set `"type": "module"`, `"engines": { "node": ">=24.0.0" }`, and all scripts (`dev`, `build`, `start`, `typecheck`, `test`, `lint`, `db:generate`, `db:migrate`, `db:studio`). Pin exact package versions from the reference.
+   Create `.npmrc` containing `save-exact=true`. Create `package.json` from `reference/service-config.md`, copying its `type`, `engines`, `scripts`, `dependencies` and `devDependencies` exactly. Set `name` to the project name. Then run `npm install`. Every version is an exact pin, so never add `^` or `~`. Before bumping any pin, read the "Constraints when bumping" note in the same file.
 
-2. **Install dependencies** — Install production deps:
-   ```bash
-   npm install fastify @fastify/sensible fastify-type-provider-zod zod drizzle-orm postgres pino
-   ```
-   Install dev deps:
-   ```bash
-   npm install -D typescript tsx @types/node vitest @vitest/coverage-v8 drizzle-kit eslint typescript-eslint pino-pretty
-   ```
-   Read `reference/service-config.md` for exact versions.
+2. **Create TypeScript configuration.** Create `tsconfig.json` (build config, `src/` only, `outDir: dist`) and `tsconfig.test.json` (extends the build config, `rootDir: "."`, includes `test/`, `noEmit: true`), both from `reference/service-config.md`.
 
-3. **Create TypeScript configuration** — Create `tsconfig.json` (build config, `src/` only, `outDir: dist`) and `tsconfig.test.json` (extends build config, widens `rootDir` to `.`, adds `test/`, sets `noEmit: true`). Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`, `noFallthroughCasesInSwitch`. Module system: `NodeNext`/`NodeNext`. Read `reference/service-config.md` for exact compiler options.
+3. **Create Vitest configuration.** Create `vitest.config.ts` from `reference/service-config.md`. It needs `clearMocks: true` **and** `restoreMocks: true` (Vitest 4+ needs both), and placeholder `env` values for `NODE_ENV` and `DATABASE_URL` so `src/config.ts` doesn't throw on import. No test connects to a database.
 
-4. **Create Vitest configuration** — Create `vitest.config.ts` with `environment: 'node'`, `coverage.provider: 'v8'`, `coverage.include: ['src/**/*.ts']`. Also set test environment variables so the config module doesn't throw when `DATABASE_URL` is absent in CI:
-   ```typescript
-   test: {
-     env: {
-       NODE_ENV: 'test',
-       DATABASE_URL: 'postgres://test:test@localhost:5432/test_db',
-       PORT: '3000',
-       LOG_LEVEL: 'error',
-     },
-   }
-   ```
-   Read `reference/service-config.md` for the full template.
+4. **Create lint and format configuration.** Create `eslint.config.js` (ESLint 10 flat config via `defineConfig` from `eslint/config`, with `projectService.allowDefaultProject` + `defaultProject: 'tsconfig.test.json'` and the test-scoped `unbound-method` override), `.prettierrc.json`, and `.prettierignore`, all from `reference/service-config.md`. Do NOT use `projectService: true` or `tseslint.config()`, and never create `.eslintrc.*` files.
 
-5. **Create ESLint configuration** — Create `eslint.config.js` using ESLint 9 flat config with `typescript-eslint`. Enable `recommendedTypeChecked` and rules: `consistent-type-imports`, `no-explicit-any: error`, `no-unused-vars`, `no-floating-promises`. IMPORTANT — do NOT use `projectService: true`; use the object form with `allowDefaultProject` and `defaultProject` so ESLint can find test files (see note below):
-   ```javascript
-   projectService: {
-     allowDefaultProject: ['*.js', 'test/*/*.ts'],
-     defaultProject: 'tsconfig.test.json',
-   }
-   ```
-   Also add a test-files override block that disables `unbound-method` — `vi.fn()` mocks have no real `this` binding, so the rule is a false positive in tests. Read `reference/service-config.md` for the exact template.
-   > **Why not `projectService: true`?** `tsconfig.test.json` is not named `tsconfig.json` so TypeScript's project service won't find it by directory traversal. `allowDefaultProject` covers test files that fall through. `allowDefaultProject` must NOT use `**` (banned for performance); `test/*/*.ts` covers the standard `test/unit/` + `test/integration/` layout.
+5. **Configure Claude.**
+   - Copy everything from this repository's `.claude` folder that relates to TypeScript/Node or is cross-cutting into the new repository's `.claude` folder:
+     - rules: `code-standards.md`, `core-behaviors.md`, `verification-and-reporting.md`, `leverage-patterns.md`
+     - agents: `typescript-expert.md`, `code-reviewer.md`, `security-reviewer.md`, `postgresql-database-reviewer.md`, `architect.md`, `sql-expert.md`, `css-expert.md`
+     - skills: the `typescript-api` folder
+   - Copy `.claude/skills/typescript-api/assets/templates/CLAUDE.md.template` to the new project's root as `CLAUDE.md` and replace `{{PROJECT_NAME}}` with the project name.
+   - Leave the rest of the template unchanged. It describes the layout this command generates.
 
-6. **Configure Claude** — Add all items from `.claude` in this repository to the new repository's `.claude` folder that are related to TypeScript/Node or general cross-cutting concerns like `code-standards.md`, `core-behaviors.md`, `verification-and-reporting.md`, and `code-reviewer`. Include the cross cutting agents like `architect.md`, `sql-expert.md`, and `css-expert.md`. Include the required skills folders as well such as `typescript-api`
-
-7. **Create directory structure** — Create all directories upfront:
+6. **Create the directory structure** from the layout in `reference/service-config.md`:
    ```
    src/domain/
+   src/errors/
+   src/middleware/
    src/repositories/
    src/services/
    src/routes/
+   src/validation-schema/
    src/schema/
    test/unit/
    test/integration/
    migrations/
    ```
+   Do not create `src/validation/`. It is only for Shape A manual validation, which the sample routes don't use.
 
-8. **Create `src/config.ts`** — Zod-validated env schema with `NODE_ENV`, `PORT`, `DATABASE_URL`, `LOG_LEVEL`. Call `z.parse(process.env)` at module level — throws at startup if required vars are missing. Export typed `config` constant. Never read `process.env` directly anywhere else. Read `reference/service-config.md` for the exact template.
+7. **Create `src/config.ts` and `.env.example`** from `reference/service-config.md`.
+   - `config.ts` holds the Zod env schema: `NODE_ENV`, `PORT`, `LOG_LEVEL`, `DATABASE_URL`, `DB_POOL_MAX`, `DB_IDLE_TIMEOUT_MS`, `DATABASE_SSL` (using `z.stringbool()`, not `z.coerce.boolean()`).
+   - Also add the `fieldMeta` record with `DATABASE_URL` marked `sensitive: true`, and `getProperties()` for redacted logging.
+   - `.env.example` lists all seven variables.
 
-9. **Create `src/domain/errors.ts`** — `AppError` discriminated union (`NotFound`, `ValidationError`, `Conflict`). `Result<T, E>` type with `ok` and `fail` helper functions. **Do not add HTTP status mappings here** — the domain has no knowledge of HTTP. That mapping lives in the route plugin. Read `reference/service-domain.md` for the exact template.
+8. **Create `src/logger.ts`.** This is the shared Pino instance from `reference/service-app.md`: level from `config.LOG_LEVEL`, `pino-pretty` only in development, using the spread pattern (not `transport: cond ? … : undefined`).
 
-10. **Create `src/domain/work-item.ts`** — `WorkItemId` branded type with `newWorkItemId()` and `workItemIdFrom()` factories. `WorkItem` interface (readonly fields). `createWorkItem(title)` factory and `reconstituteWorkItem(...)` for persistence mapping. Read `reference/service-domain.md` for the exact template.
+9. **Create `src/db.ts`** from `reference/service-database.md`.
+   - It uses a `pg` `Pool` with `initDb()` (returns early on double-init, verifies with `pool.connect()`), `getDb()` (throws if uninitialized), idempotent `closeDb()`, and `checkDb()`.
+   - It exports the `Db`, `TX`, and `DbClient` types.
+   - There is no module-level `db` export and no `postgres` (postgres.js) dependency.
 
-11. **Create `src/schema/work-items.schema.ts`** — Drizzle `pgTable` definition for `work_items` with `uuid` PK, `text` title, `timestamp with timezone` createdAt. Export `WorkItemRow` and `NewWorkItemRow` inferred types. Read `reference/service-config.md` for the exact template.
+10. **Create the Drizzle schema and config.**
+    - Create `src/schema/work-items.schema.ts` (`uuid().primaryKey().defaultRandom()`, `{ withTimezone: true }` on every timestamp, inferred `WorkItemRow`/`NewWorkItemRow`) and the `src/schema/index.ts` barrel, both from `reference/service-database.md`.
+    - Create `drizzle.config.ts` from `reference/service-config.md`. It reads `process.env['DATABASE_URL']` directly and never imports `src/config.ts`.
 
-12. **Create `src/db.ts`** — Drizzle client singleton using `postgres` driver. Configure pool size (`max: 10`) and `idle_timeout`. Import `config` for `DATABASE_URL`. Export typed `Db` type. Read `reference/service-config.md` for the exact template.
+11. **Create error handling** from `reference/service-errors.md`:
+    - `src/errors/`: `ExtendableError.ts`, `codes.ts`, `types.ts`, `domain.ts`, `helpers.ts`
+    - `src/middleware/typedErrorMapper.ts`
+    - Every error uses the envelope `{ success: false, message, reason_code }`. `registerErrorMapper()` is the only place an error class is mapped to an HTTP status.
 
-13. **Create `drizzle.config.ts`** — Drizzle Kit config reading `DATABASE_URL` directly from `process.env` (do NOT import `src/config.ts` — it would require all env vars to be set in migration-only CI jobs). Fail with a clear error if `DATABASE_URL` is missing. Read `reference/service-config.md` for the exact template.
+12. **Create `src/domain/work-item.ts`** from `reference/service-domain.md`.
+    - It defines the `WorkItemId` branded type with `newWorkItemId()` / `workItemIdFrom()`, the readonly `WorkItem` interface, `createWorkItem(title)`, and `reconstituteWorkItem(...)`.
+    - Do not create `src/domain/errors.ts`: `Result<T>` is optional, and nothing in the scaffold uses it.
 
-14. **Create `src/repositories/work-item.repository.interface.ts`** — `IWorkItemRepository` interface with `findAll`, `findById`, `save`, `deleteById`. No Drizzle imports — depends only on domain types. Read `reference/service-domain.md` for the exact template.
+13. **Create the repository.** Create `src/repositories/work-item.repository.interface.ts` from `reference/service-domain.md` and `src/repositories/work-item.repository.ts` from `reference/service-implementation.md`.
+    - Every method takes `db: DbClient` first.
+    - The repository never calls `getDb()` and never returns Drizzle row types.
 
-15. **Create `src/repositories/work-item.repository.ts`** — `DrizzleWorkItemRepository` implementing the interface. Use `reconstituteWorkItem` at the repository boundary — never expose raw Drizzle row types to callers. Guard `rows[0]` with a ternary (required by `noUncheckedIndexedAccess`). Read `reference/service-implementation.md` for the exact template.
+14. **Create the service.** Create `src/services/work-item.service.interface.ts` from `reference/service-domain.md` and `src/services/work-item.service.ts` from `reference/service-implementation.md`.
+    - Methods throw `NotFoundError` / `DomainValidationError` and never return `Result<T>`.
+    - The service calls `getDb()` and passes the handle to the repository.
+    - Log at `warn` for expected failures, `info` for mutations, and `debug` for reads.
 
-16. **Create `src/services/work-item.service.interface.ts`** — `IWorkItemService` interface returning `Promise<Result<T>>` for fallible methods, `Promise<readonly WorkItem[]>` for `listAll` (never fails). Read `reference/service-domain.md` for the exact template.
+15. **Create `src/validation-schema/work-items.schema.ts`** from `reference/service-implementation.md`: `WorkItemSchema`, `ListWorkItemsResponseSchema`, `CreateWorkItemSchema`, and `WorkItemIdParamSchema` (using `z.uuid()`).
 
-17. **Create `src/services/work-item.service.ts`** — `WorkItemService` implementing the interface. Return `Result<T>` — never throw for domain errors. Log at `warn` for expected failures, `info` for mutations, `debug` for reads. Pass `IWorkItemRepository` and `Logger` via constructor. Read `reference/service-implementation.md` for the exact template.
+16. **Create routers** from `reference/service-implementation.md`:
+    - `src/routes/work-items.ts`: `createWorkItemsRouter(deps)` returns a `FastifyPluginCallbackZod` (callback style with `done()`, not async).
+      - Every route declares `schema.response`.
+      - Handlers throw or return a value and never call `reply.status(4xx).send(...)`.
+      - Each handler emits one `logFields` summary line.
+    - `src/routes/health.ts`: `createHealthRouter(checkDb)` serves `/`, `/live`, `/startup` (no dependency check) and `/ready` (awaits `checkDb()`, 503 when unreachable).
 
-18. **Create `src/routes/work-items.ts`** — `workItemsPlugin` factory function returning a **`FastifyPluginCallbackZod`** (NOT `FastifyPluginAsyncZod` — route registration is synchronous; `async` with no `await` triggers `@typescript-eslint/require-await`). The callback pattern requires `(app, _opts, done)` signature and `done()` at the end of the function body. Define `statusFor(error: AppError): number` as a **local function** in this file (HTTP concern — not in the domain layer). Extract a shared `ProblemDetailsSchema` constant for RFC 7807 error bodies. Declare full response schemas for all status codes on every route (200/404 for GET `:id`, 201/400 for POST, 204/404 for DELETE). Read `reference/service-implementation.md` for the exact template.
+17. **Create `src/app.ts`** from `reference/service-app.md`.
+    - `loadApp(deps)` uses `Fastify({ loggerInstance: logger })`. Do not use `logger:`; that throws in Fastify v5.
+    - Register in the fixed order from that file:
+      1. type provider compilers
+      2. `enforceRouteSchemas(app)`
+      3. `@fastify/sensible`
+      4. `setNotFoundHandler`
+      5. `registerErrorMapper(app)`
+      6. dependency construction
+      7. `createWorkItemsRouter` under `{ prefix: '/api/v1' }`
+      8. `createHealthRouter(checkDb)` last, unprefixed
+    - Do no resource access here.
 
-19. **Create `src/main.ts`** — `buildApp(deps: AppDeps)` factory (exported for tests). Run `migrate(db, { migrationsFolder: './migrations' })` at startup, guarded by `NODE_ENV !== 'test'`. Register `setValidatorCompiler`/`setSerializerCompiler` from `fastify-type-provider-zod`. Register `@fastify/sensible`. Set RFC 7807 `setErrorHandler`. Register `workItemsPlugin` and health check **both via `app.register(..., { prefix: '/api/v1' })`** — never hardcode the prefix path directly. The health check must also use the **callback pattern** (not `async`): `(api, _opts, done) => { api.get(...); done(); }`. Guard `app.listen` with `import.meta.url` check so tests don't start the server. Read `reference/service-config.md` for the exact template.
+18. **Create `src/server.ts`** from `reference/service-lifecycle.md`. It is the only entry point.
+    - Run `loadApp()` → `initDb()` → `migrate()` (from `drizzle-orm/node-postgres/migrator`) → `listen()`.
+    - Handle SIGTERM/SIGINT with a `shuttingDown` guard, `closeIdleConnections()`, `server.close()`, then `closeDb()`.
+    - Start an unref'd 10 s force-exit timer when shutdown begins.
 
-20. **Generate first migration** — Create the initial migration SQL file:
+19. **Generate the first migration.** `drizzle.config.ts` throws without `DATABASE_URL`, but `drizzle-kit generate` never connects, so a placeholder is enough:
     ```bash
-    npm run db:generate
+    DATABASE_URL=postgres://unused:unused@localhost:5432/unused npm run db:generate
     ```
     Verify `migrations/` contains a `.sql` file for the `work_items` table.
 
-21. **Add `.gitignore`** — Cover: `node_modules/`, `dist/`, `coverage/`, `.env`, `*.local`, `.DS_Store`, `*.log`, `drizzle/`.
+20. **Add `.gitignore`.** Cover: `node_modules/`, `dist/`, `coverage/`, `.env`, `*.local`, `.DS_Store`, `*.log`.
 
-22. **Add `.env.example`** — Include all four vars from the config schema: `NODE_ENV`, `PORT`, `DATABASE_URL`, `LOG_LEVEL`. Read `reference/service-config.md` for the template.
+21. **Add Docker support.** Create `Dockerfile` and `docker-compose.yml` from `reference/service-config.md`.
+    - The Dockerfile has two stages: build (type-check + compile) and runtime (`npm ci --omit=dev`, copies `migrations/`, runs as `USER node`).
+    - Compose runs the app and `postgres:17-alpine` with health checks, and starts the app only after `depends_on: db: condition: service_healthy`.
 
-23. **Add Docker support** — Two-stage `Dockerfile`: `node:24-alpine` build stage (type-check + compile) and `node:24-alpine` runtime stage (`npm ci --omit=dev`). Copy `migrations/` into the runtime image — they are read by `drizzle-orm/postgres-js/migrator` at startup. Create `docker-compose.yml` with app and `postgres:17-alpine` services, health checks on both, and `depends_on: db: condition: service_healthy`. Read `reference/service-config.md` for exact templates.
+22. **Write unit tests** from `reference/service-tests.md`:
+    - `test/unit/work-item.service.test.ts`:
+      - `listAll` returns the repository result
+      - `getById` resolves when found and rejects with `NotFoundError` when missing
+      - `create` returns the item with a trimmed title
+      - `create` rejects blank or whitespace titles with `DomainValidationError` (`it.each`)
+      - `delete` resolves when deleted and rejects with `NotFoundError` when missing
+      - Assert with `.resolves` / `.rejects.toThrow(...)`, never `result.ok`.
+    - `test/unit/work-items.router.test.ts`: router calls the service with parsed input.
+    - `test/unit/health.router.test.ts`: the reference's second block in the same section, with its own imports, so it needs its own file. `/`, `/live`, `/startup` never call `checkDb`; `/ready` returns 200 or 503.
+    - Never use `as any`.
 
-24. **Write unit tests** — Create `test/unit/work-item.service.test.ts`. Use `vi.fn()` stubs for `IWorkItemRepository`. Type the logger stub as `as unknown as Logger` (import `Logger` from `pino`) — never use `as any`. Wrap spy references with `vi.mocked()` when passing to `expect()` (avoids `unbound-method` lint). Use `Promise.resolve(value)` not `async () => value` in mock implementations (avoids `require-await` lint). Cover:
-    - `listAll` returns repository result
-    - `getById` returns `ok(item)` when found; `fail({ kind: 'NotFound' })` when missing
-    - `create` with valid title returns created item with trimmed title and calls `save`
-    - `create` with blank/whitespace title returns `fail({ kind: 'ValidationError' })` without calling `save` (use `it.each`)
-    - `delete` returns `ok(true)` when deleted; `fail({ kind: 'NotFound' })` when missing
-    Read `reference/service-tests.md` for the exact template.
+23. **Write integration tests** in `test/integration/work-items.routes.test.ts` from `reference/service-tests.md`.
+    - Use `loadApp({ service: stub })` and `app.inject()`, with no TCP port and no database. Call `app.close()` in `afterAll`.
+    - `POST /api/v1/workitems`:
+      - 201 for a valid title
+      - 400 envelope with `validation_errors` for invalid bodies
+      - 400 for malformed JSON
+    - `GET /api/v1/workitems/:id`: 200 when found, 404 for an unknown ID.
+    - `DELETE /api/v1/workitems/:id`: 204 when deleted, 404 when missing.
+    - `enforceRouteSchemas`:
+      - fails `ready()` for routes without `schema.response`, including routes in prefixed callback plugins
+      - passes routes that declare one
+      - exempts only the health probes
 
-25. **Write integration tests** — Create `test/integration/work-items.routes.test.ts`. Use `buildApp({ service: makeStubService(...) })` and `app.inject()` — no real TCP port, no real DB. In `mockImplementation` callbacks, always type the parameter explicitly (e.g. `(id: WorkItemId)`) — untyped params are `any` and trigger `no-unsafe-assignment`. Use `Promise.resolve(...)` not `async (id) =>` — avoids `require-await`. Cover:
-    - `POST /api/v1/workitems` → 201 with valid title; 400 with empty title; 400 with missing title field
-    - `GET /api/v1/workitems/:id` → 200 when found; 404 for unknown ID; 400 for invalid UUID
-    - `DELETE /api/v1/workitems/:id` → 204 when deleted; 404 when not found
-    Always call `app.close()` in `afterAll`. Read `reference/service-tests.md` for the exact template.
+24. **Verify.** First run `npm run format` once: several reference templates use aligned comments that the project's own Prettier config rewrites, so a verbatim copy fails `format:check`. Then run `npm run typecheck` (zero errors), `npm run lint` (zero warnings), `npm run format:check`, and `npm test` (all green). Fix any issues before reporting done.
 
-26. **Verify** — Run `npm run typecheck` (zero errors), `npm run lint` (zero warnings), `npm test` (all green). Fix any issues before reporting done.
-
-27. **Print summary** — List all created files with one-line descriptions. Print `npm run dev` to start (port 3000). List the API endpoints (`GET/POST /api/v1/workitems`, `GET/DELETE /api/v1/workitems/:id`, `GET /api/v1/health`). Note next steps: add `DATABASE_URL` to `.env` and run `npm run db:migrate` before first use, add JWT auth via `@fastify/jwt`, add OpenAPI spec via `@fastify/swagger`, add rate limiting via `@fastify/rate-limit`.
+25. **Print a summary.**
+    - List all created files, each with a one-line description.
+    - Print `npm run dev` to start (port 3000).
+    - List the endpoints:
+      - `GET/POST /api/v1/workitems`
+      - `GET/DELETE /api/v1/workitems/:id`
+      - `GET /`, `/live`, `/ready`, `/startup`
+    - Note next steps:
+      - copy `.env.example` to `.env`, then run `npm run db:migrate` before first use
+      - add JWT auth via `@fastify/jwt` as a scoped `preHandler`, never per-handler
+      - add rate limiting via `@fastify/rate-limit`
+      - serve OpenAPI docs via `@fastify/swagger`

@@ -1,0 +1,89 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+**{{PROJECT_NAME}}** — Node.js 24 REST API: Fastify v5, Zod v4, Drizzle ORM (`pg` driver), Pino, Vitest.
+
+## Commands
+
+```bash
+npm run dev            # tsx watch src/server.ts (loads .env if present), port 3000
+npm run build          # Compile src/ to dist/
+npm start              # node dist/server.js
+npm run typecheck      # tsc --noEmit
+npm run lint           # ESLint 10 flat config, type-aware
+npm run format         # Prettier --write (format:check in CI)
+npm test               # Vitest, all tests
+npm run test:watch
+npm run test:coverage
+
+# Run a single test file
+npx vitest run test/unit/<feature>.service.test.ts
+
+# Database
+npm run db:generate    # Generate migration from schema changes
+npm run db:migrate     # Apply migrations
+npm run db:studio      # Open Drizzle Studio
+```
+
+Environment variables are defined in `src/config.ts` (Zod-validated, fails at startup if invalid); `.env.example` lists them. Never read `process.env` directly; import `config`. Never log `config`; log `getProperties()`, which redacts `sensitive: true` fields.
+
+## Architecture
+
+Strict layering: **Routes → Service → Repository → Domain**. Each layer imports only inward.
+
+```
+src/
+  server.ts               # Entry point: loadApp() → initDb() → migrate() → listen(); SIGTERM/SIGINT shutdown
+  app.ts                  # loadApp(deps) factory: plugins, error mapper, routers. No resource access
+  config.ts               # Zod-parsed env vars + getProperties() redaction
+  logger.ts               # Shared Pino instance
+  db.ts                   # initDb() / getDb() / closeDb() / checkDb(); DbClient type
+  domain/                 # Aggregates, branded IDs, factories. No Fastify or Drizzle imports
+  errors/                 # ExtendableError subclasses, ReasonCode registry, ErrorEnvelope
+  middleware/typedErrorMapper.ts  # The only place error class → HTTP status is decided
+  routes/                 # createFooRouter(deps) plugins + createHealthRouter(checkDb)
+  services/               # Business rules; own the DB handle and transactions
+  repositories/           # Interface + Drizzle implementation; the only files that import drizzle-orm
+  validation-schema/      # Zod schemas (HTTP layer)
+  schema/                 # Drizzle tables (DB layer) + index.ts barrel
+```
+
+`validation-schema/<feature>.schema.ts` and `schema/<feature>.schema.ts` share a filename on purpose. The import path tells you the layer.
+
+### Key Patterns
+
+**Errors are thrown, not returned.** Services and route handlers throw `ExtendableError` subclasses (`NotFoundError`, `DomainValidationError`, `ConflictError`). `typedErrorMapper` maps them to status codes and to the one envelope, `{ success: false, message, reason_code }`. Never write `reply.status(4xx).send(...)` in a handler. `Result<T>` exists for internal helpers only, never at the service boundary.
+
+**Zod at the HTTP boundary.** Routes pass Zod schemas in `{ schema: { body, params, response } }` and Fastify validates them. Every route must declare `schema.response`; `enforceRouteSchemas()` fails `app.ready()` otherwise. The health probes are the only exception.
+
+**DB handle flows service → repository.** Repository methods take `db: DbClient` as the first parameter and never call `getDb()`. A service calls `getDb()`, or `getDb().transaction(tx => ...)`, and passes that handle to every repository call in the use case.
+
+**Resource lifecycle.** `initDb()` runs in `server.ts` after `loadApp()` returns, never inside it. `getDb()` throws if called before init. `closeDb()` is idempotent and runs on shutdown in reverse init order. A 10 s unref'd timer force-exits if shutdown stalls.
+
+**Dependency injection.** `loadApp({ service })` accepts stub services, so integration tests need no `vi.mock()` and no database. Routers receive their deps; they never import them.
+
+**Branded IDs.** For example, `type FooId = string & { readonly _brand: 'FooId' }`. Create new IDs with `newFooId()`; use `fooIdFrom()` only at persistence boundaries.
+
+**Health probes.** `/`, `/live` and `/startup` answer with no dependency check. `/ready` awaits `checkDb()` and returns 503 when the database is unreachable. All four are unprefixed and sit outside `/api/v1` and any auth.
+
+**Logging.** Use `request.log` in routes and services and `logger` elsewhere. Log structured fields, not interpolated strings: `request.log.info({ fooId }, 'message')`.
+
+### TypeScript Config
+
+Strict mode plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`, `noFallthroughCasesInSwitch`, `noImplicitOverride`. ESM with NodeNext resolution, so every relative import uses a `.js` extension. Tests are excluded from `tsconfig.json`; `tsconfig.test.json` covers them for ESLint. Dependencies use exact pins (`.npmrc` sets `save-exact=true`), so never add `^` or `~`.
+
+## Tests
+
+Unit tests live in `test/unit/`, integration tests in `test/integration/`. Integration tests use `loadApp({ service: stub })` and `app.inject()`, so there is no TCP port and no real database. `vitest.config.ts` sets placeholder env vars so `config.ts` can load.
+
+Always write tests for new routes, services and domain logic. Use `it.each` for boundary values. Assert service failures with `.rejects.toThrow(XError)`. Never use `as any` in tests.
+
+## Agents, Skills & Rules
+
+Copied from the ClaudeCore onboarding kit into `.claude/`:
+
+- `.claude/skills/typescript-api/`: patterns and reference templates for this stack. **Load it before writing TypeScript here.** Its `reference/` files are the source of truth for the conventions above.
+- `.claude/agents/typescript-expert.md`: TypeScript/Node expert agent.
+- `.claude/agents/code-reviewer.md`, `security-reviewer.md`, `postgresql-database-reviewer.md`: reviewers.
+- `.claude/rules/`: always-loaded rules (`core-behaviors.md`, `code-standards.md`, `verification-and-reporting.md`, `leverage-patterns.md`). When they conflict: `core-behaviors` > `code-standards` > `verification-and-reporting` > `leverage-patterns`.

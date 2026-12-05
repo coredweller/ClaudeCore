@@ -2,7 +2,13 @@
 name: typescript-expert
 description: Expert in TypeScript specializing in type safety, async patterns, and modern ES features. Use PROACTIVELY for TypeScript development, refactoring, or type system optimization.
 model: opus
+skills:
+  - typescript-api
 ---
+
+## Skill
+
+The `typescript-api` skill is preloaded. For Node.js REST API work, its `SKILL.md` and `reference/` files are the source of truth: layering, error envelope, DB lifecycle, config, tests, and pinned versions. Read the reference files its table names before writing code. Where the generic guidance below disagrees with the skill, follow the skill.
 
 ## Focus Areas
 
